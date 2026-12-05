@@ -16,8 +16,8 @@ find `cert.pem` and `key.pem` under `%LOCALAPPDATA%\MulticaVM\portal\tls`.
 Setup restricts the directory to the operator, SYSTEM and administrators.
 Reinstalls reuse the pair. For extra certificate names, pass
 `-ExtraDnsName` with the DNS names at generation time. The portal routes
-the three configured hostnames. A reverse proxy should send one of those
-as its upstream Host.
+the three configured hostnames. On port 8443 the portal expects the forwarded
+HTTP `Host` to include the port, for example `multica-user.lan:8443`.
 
 To use an existing certificate, supply both files. The certificate PEM
 contains the leaf first, followed by any intermediates. Use an unencrypted
@@ -38,20 +38,13 @@ certificate** (or its issuing CA) to the Pi, e.g. to
 `/etc/nginx/multica-upstream.pem`. Keep using the public certificate and key
 on nginx's browser-facing listener.
 
-In the [nginx example](examples/multica-https.conf), for an HTTPS upstream
-replace `proxy_pass` and `proxy_set_header Host` with the following. Use
-your Windows LAN IP and portal port. In the origin map **values** and
-the three `proxy_redirect` **source** URLs, change each `http://<name>.lan`
-to `https://<name>.lan:8443`. The public names and destinations stay the same.
-
-```nginx
-proxy_pass https://192.168.1.50:8443;
-proxy_ssl_server_name on;
-proxy_ssl_name $multica_upstream_host;
-proxy_ssl_trusted_certificate /etc/nginx/multica-upstream.pem;
-proxy_ssl_verify on;
-proxy_set_header Host $multica_upstream_host:8443;
-```
+Use the [HTTPS upstream nginx config](examples/multica-https-upstream.conf)
+when Windows serves HTTPS. It listens on public port 443 and connects to
+Windows on 8443. The host map holds bare names for TLS certificate
+verification. The `proxy_set_header Host` directive appends `:8443` for
+dashboard routing. The origin map translates the browser's origin, such as
+`https://multica.example.net`, to `https://multica.lan:8443`. Redirects
+translate in the opposite direction.
 
 Run `sudo nginx -t && sudo systemctl reload nginx` on the Pi. An existing
 proxy pointing at the retired HTTP port will return a gateway error until
@@ -159,20 +152,29 @@ If `sites-enabled/default` is the symlink to the unused packaged
 disable just that link with `sudo unlink /etc/nginx/sites-enabled/default`.
 The packaged file and Pi-hole's web service stay in place.
 
-Copy [multica-https.conf](examples/multica-https.conf) to
-`/etc/nginx/conf.d/multica-https.conf` on the Pi. Before reloading nginx,
-edit these values in the installed copy:
+Install **one** of these files as `/etc/nginx/conf.d/multica-https.conf`
+on the Pi. Both serve HTTPS to browsers. Choose by the protocol on Windows.
+
+| Windows portal | nginx example | Browser-facing port in the example |
+| --- | --- | --- |
+| HTTP (default installer) | [HTTP upstream](examples/multica-https.conf) | 8443 |
+| HTTPS (`-Https`) | [HTTPS upstream](examples/multica-https-upstream.conf) | 443 |
+
+Before reloading nginx, edit these values in the installed copy:
 
 | Template value | Use on your network |
 | --- | --- |
 | Every occurrence of `example.net` | The same Dynu hostname you assigned to `zone`, including in the host map, origin map, `server_name` and redirects |
-| `listen 192.168.1.2:8443 ssl` | The Pi's own LAN IP and an available HTTPS port |
-| `proxy_pass http://192.168.1.50:80` | The Windows PC's LAN IP and portal port (default 80) |
+| `listen` | The Pi's own LAN IP and an available HTTPS port |
+| `proxy_pass` | The Windows PC's LAN IP, protocol and portal port |
 | `allow 192.168.1.0/24` | The subnet used by your LAN clients |
 | Both paths under `/home/pi/multica-tls/` | Absolute paths to the PEM files installed in the next step |
 
-Keep the three upstream `.lan` names. If you change 8443, update the origin
-map and redirects too. If nginx already sets `map_hash_bucket_size` in
+Keep the three upstream `.lan` names. If you change the Pi's port, update
+the public origin map keys and redirect destinations. Omit `:443` from public
+origins when the browser uses standard HTTPS. If you change the Windows port,
+update the upstream Host, origin map values and redirect sources to match.
+If nginx already sets `map_hash_bucket_size` in
 its `http` configuration, keep one setting large enough for the new names.
 
 ## 5. Install the certificate and bring up HTTPS
@@ -212,16 +214,18 @@ in nginx. [acme.sh certificate installation and reload](https://github.com/acmes
 
 ## 6. Verify from a LAN client
 
-In Windows PowerShell, replace the example zone and run:
+In Windows PowerShell, set the zone and the Pi's browser-facing port:
 
 ```powershell
 $zone = 'example.net'
-curl.exe -I "https://multica.${zone}:8443/"
-curl.exe -I "https://multica.${zone}:8443/admin"
+$publicPort = 443 # Use 8443 for the original HTTP upstream example.
+$url = "https://multica.${zone}:$publicPort"
+curl.exe -I "$url/"
+curl.exe -I "$url/admin"
 ```
 
 Expect **200 OK** on the first request and **302 Found** on the second,
-with `Location: https://multica-admin.<your-zone>:8443/login`. These
+with a `Location` pointing to the public admin hostname at `/login` on the Pi's HTTPS port. These
 checks passed on the live deployment. The daily redirect, both dashboard
 login pages and the management page also responded with normal certificate
 verification. Scheduled renewal and reload have yet to be observed there.
@@ -232,16 +236,17 @@ verification. Scheduled renewal and reload have yet to be observed there.
 | Port 80 already in use | Check the nginx default site in step 4. Leave Pi-hole on port 80. |
 | Windows curl reports `SEC_E_UNTRUSTED_ROOT` | In the live test, curl reached the router's public address and saw the router's certificate. Compare normal DNS with the pinned request below before changing trust settings. |
 | nginx returns `421 Misdirected Request` | In the live test the host map still contained `example.net`. Check `sudo grep -nF 'example.net' /etc/nginx/conf.d/multica-https.conf`, replace all remaining examples, then test and reload. |
+| Page says `Unknown dashboard hostname` | The Windows portal received the request. For HTTPS on 8443, check that nginx sends `Host: multica.lan:8443` (or the corresponding user/admin name). Keep `proxy_ssl_name` as the bare mapped hostname. |
 
 To isolate DNS while keeping TLS verification enabled:
 
 ```powershell
 $piIP = '192.168.1.2' # Substitute the Pi's address.
-curl.exe --noproxy "*" --resolve "multica.${zone}:8443:${piIP}" -I "https://multica.${zone}:8443/"
+curl.exe --noproxy "*" --resolve "multica.${zone}:${publicPort}:${piIP}" -I "$url/"
 ```
 
 A 200 only with `--resolve` points to client DNS. A refused connection even
-with `--resolve` calls for checking the nginx service and its 8443 listener.
+with `--resolve` calls for checking the nginx service and its HTTPS listener.
 
 Open `https://multica.example.net:8443/` from a client using
 Pi-hole. Follow both workspace links, sign in to each, and check that
