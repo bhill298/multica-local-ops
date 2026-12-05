@@ -25,9 +25,13 @@ and follow the [VM operating guide](hyperv/README.md). Open
 opens directly in any local browser. For a shared PC, add
 `-RequireManagementKey` to the install command to require browser pairing.
 By default all three `.lan` addresses use HTTP on Windows loopback.
+For an HTTPS-only Windows portal on port 8443, install with
+`./install.ps1 -HyperV -Https`. Use `-WebPort` to choose a different port.
+See [portal certificates and reverse proxy settings](docs/manual-https.md#windows-portal-tls)
+to supply your own certificate or convert an existing installation.
 [Optional LAN access](hyperv/README.md#optional-lan-access) also uses HTTP.
 If you want trusted HTTPS, follow the separate [manual Pi and Dynu
-setup](docs/manual-https.md). The installer does not request a certificate.
+setup](docs/manual-https.md). The installer does not request a publicly trusted certificate.
 Both pages stay up
 while the guest is off. Existing installations can add the portal with
 `./hyperv/Install-Portal.ps1`. To preview removal, run `./uninstall-vm.ps1`.

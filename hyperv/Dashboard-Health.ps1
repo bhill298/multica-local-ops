@@ -1,4 +1,17 @@
 # Run on Windows so the probe uses the same named portal routes as the browser.
+function New-DashboardHttpClient($Config) {
+    $handler=[Net.Http.SocketsHttpHandler]::new()
+    $handler.AllowAutoRedirect=$false
+    $handler.UseProxy=$false
+    if ($Config -and ([pscustomobject]$Config).PSObject.Properties['trustedLeaf'] -and $Config.trustedLeaf) {
+        $policy=[Security.Cryptography.X509Certificates.X509ChainPolicy]::new()
+        $policy.TrustMode='CustomRootTrust'
+        $policy.RevocationMode='NoCheck'
+        $null=$policy.CustomTrustStore.Add([Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String($Config.trustedLeaf)))
+        $handler.SslOptions.CertificateChainPolicy=$policy
+    }
+    return [Net.Http.HttpClient]::new($handler)
+}
 function Get-LoginFailure([Net.Http.HttpClient]$Client,[uri]$Url) {
     $next=$Url
     try {
@@ -20,14 +33,12 @@ function Get-LoginFailure([Net.Http.HttpClient]$Client,[uri]$Url) {
 }
 
 function Get-DashboardHealth($Config,[int]$RetrySeconds) {
-    $suffix=if ($Config.webPort -ne 80){":$($Config.webPort)"}
+    $scheme=if (([pscustomobject]$Config).PSObject.Properties['scheme'] -and $Config.scheme){$Config.scheme}else{'http'}
+    $suffix=if ($Config.webPort -ne ([uri]("${scheme}://localhost")).Port){":$($Config.webPort)"}
     $results=@(foreach ($role in 'user','admin') {
-        [pscustomobject]@{Url="http://$($Config.prefix)-$role.lan$suffix/login";Healthy=$false;Failure=''}
+        [pscustomobject]@{Url="${scheme}://$($Config.prefix)-$role.lan$suffix/login";Healthy=$false;Failure=''}
     })
-    $handler=[Net.Http.HttpClientHandler]::new()
-    $handler.AllowAutoRedirect=$false
-    $handler.UseProxy=$false
-    $client=[Net.Http.HttpClient]::new($handler)
+    $client=New-DashboardHttpClient $Config
     $client.Timeout=[TimeSpan]::FromSeconds(4)
     try {
         $deadline=[datetime]::UtcNow.AddSeconds($RetrySeconds)

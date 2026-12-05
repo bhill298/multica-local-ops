@@ -178,7 +178,9 @@ needs its own pairing at `/manage#<operator-key>` on the LAN origin.
 
 LAN mode uses plain HTTP. Someone able to intercept that connection can
 read or modify requests, including sign-in codes and session cookies.
-For optional HTTPS, see the [manual Pi and Dynu setup](../docs/manual-https.md).
+For an HTTPS-only Windows listener on port 8443, use `-Https` during setup.
+See [Windows portal TLS](../docs/manual-https.md#windows-portal-tls) for custom
+ports, certificates and the verified HTTPS upstream settings for a Pi proxy.
 These private `.lan` names cannot receive a publicly trusted certificate.
 A DNS-validated certificate for a domain you control covers the names on
 that certificate. Pi-hole can resolve those names to a private IP without

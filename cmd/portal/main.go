@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -31,6 +32,7 @@ var page []byte
 var favicon []byte
 
 type config struct {
+	CertificateFile, KeyFile                    string
 	ManagementAuth                              string
 	LanBinding                                  string // Optional interface address with its on-link prefix length.
 	Name, Prefix, Directory, Script, PowerShell string
@@ -50,7 +52,7 @@ type portal struct {
 }
 
 func (p *portal) authority(h string) string {
-	if p.cfg.Port != 80 {
+	if (p.cfg.CertificateFile != "" && p.cfg.Port != 443) || (p.cfg.CertificateFile == "" && p.cfg.Port != 80) {
 		h += fmt.Sprintf(":%d", p.cfg.Port)
 	}
 	return h
@@ -71,7 +73,7 @@ func (p *portal) run(ctx context.Context, action string) ([]byte, error) {
 	hide(cmd)
 	return cmd.CombinedOutput()
 }
-func proxy(target, public string) http.Handler {
+func proxy(target, public string) *httputil.ReverseProxy {
 	u, _ := url.Parse(target)
 	authority := u.Host
 	if u.Hostname() == "localhost" {
@@ -131,8 +133,16 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 	if p.key != "" {
 		html = bytes.Replace(page, []byte("<html "), []byte("<html data-key-required "), 1)
 	}
-	links := map[string]string{"/user": "http://" + daily + "/login", "/admin": "http://" + admin + "/login"}
-	dashboards := map[string]http.Handler{daily: proxy(fmt.Sprintf("http://localhost:%d", p.cfg.Daily), "http://"+daily), admin: proxy(fmt.Sprintf("http://127.0.0.1:%d", p.cfg.Admin), "http://"+admin)}
+	scheme := "http://"
+	if p.cfg.CertificateFile != "" {
+		scheme = "https://"
+	}
+	links := map[string]string{"/user": scheme + daily + "/login", "/admin": scheme + admin + "/login"}
+	dashboards := map[string]*httputil.ReverseProxy{daily: proxy(fmt.Sprintf("http://localhost:%d", p.cfg.Daily), scheme+daily), admin: proxy(fmt.Sprintf("http://127.0.0.1:%d", p.cfg.Admin), scheme+admin)}
+	if p.cfg.CertificateFile != "" {
+		dashboards[daily].Transport = p.guestTransport(43130)
+		dashboards[admin].Transport = p.guestTransport(43230)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.ToLower(r.Host)
 		if d := dashboards[host]; d != nil {
@@ -140,6 +150,9 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			return
 		}
 		legacy := local && (host == fmt.Sprintf("localhost:%d", p.cfg.Home) || host == fmt.Sprintf("127.0.0.1:%d", p.cfg.Home))
+		if local && p.cfg.CertificateFile != "" {
+			legacy = host == p.authority("localhost") || host == p.authority("127.0.0.1")
+		}
 		if host != home && !legacy {
 			http.Error(w, "Unknown dashboard hostname", 421)
 			return
@@ -155,7 +168,7 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			}
 			if r.URL.Path == "/" || r.URL.Path == "/manage" {
 				if legacy && r.URL.Path == "/manage" {
-					http.Redirect(w, r, "http://"+home+"/manage", 302)
+					http.Redirect(w, r, scheme+home+"/manage", 302)
 					return
 				}
 				w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -193,7 +206,7 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			p.mu.Unlock()
 			send(w, j)
 		case r.Method == "POST" && r.URL.Path == "/api/action":
-			if r.Header.Get("Origin") != "http://"+home || r.Header.Get("Content-Type") != "application/json" {
+			if r.Header.Get("Origin") != scheme+home || r.Header.Get("Content-Type") != "application/json" {
 				http.Error(w, "Invalid origin or content type", 403)
 				return
 			}
@@ -290,9 +303,24 @@ func main() {
 	}
 	p := portal{cfg: c, key: key}
 	handler := p.handler()
-	ports := []int{c.Home}
-	if c.Port != c.Home {
-		ports = append(ports, c.Port)
+	var tlsConfig *tls.Config
+	if c.CertificateFile != "" || c.KeyFile != "" {
+		pair, err := tls.LoadX509KeyPair(c.CertificateFile, c.KeyFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}
+	}
+	serve := func(l net.Listener, h http.Handler) error {
+		srv := &http.Server{Handler: h, TLSConfig: tlsConfig, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
+		if tlsConfig != nil {
+			return srv.ServeTLS(l, "", "")
+		}
+		return srv.Serve(l)
+	}
+	ports := []int{c.Port}
+	if tlsConfig == nil && c.Port != c.Home {
+		ports = append(ports, c.Home)
 	}
 	var listeners []net.Listener
 	for _, port := range ports {
@@ -304,8 +332,7 @@ func main() {
 	}
 	for _, l := range listeners {
 		go func(l net.Listener) {
-			srv := http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
-			if e := srv.Serve(l); !errors.Is(e, http.ErrServerClosed) {
+			if e := serve(l, handler); !errors.Is(e, http.ErrServerClosed) {
 				log.Fatal(e)
 			}
 		}(l)
@@ -316,11 +343,11 @@ func main() {
 			log.Fatal("Invalid private IPv4 LAN binding")
 		}
 		addr := net.JoinHostPort(binding.Addr().String(), fmt.Sprint(c.Port))
-		srv := &http.Server{Handler: p.lanHandler(binding), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
+		lan := p.lanHandler(binding)
 		// DHCP or Wi-Fi may come up after logon. Keep local management available while waiting.
 		for {
 			if l, err := net.Listen("tcp4", addr); err == nil {
-				if err := srv.Serve(l); errors.Is(err, http.ErrServerClosed) {
+				if err := serve(l, lan); errors.Is(err, http.ErrServerClosed) {
 					return
 				}
 			}

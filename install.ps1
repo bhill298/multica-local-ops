@@ -5,6 +5,7 @@ param(
     [switch]$SkipProviderLogin,
     [switch]$RequireManagementKey,
     [ipaddress]$LanAddress,
+    [switch]$Https,[ValidateRange(1,65535)][int]$WebPort,[string]$CertificateFile,[string]$KeyFile,[string[]]$ExtraDnsName,
     [ValidateSet('codex','claude','agy')][string]$AdminProvider,
     [string]$AdminModel,
     [string]$SettingsFile = (Join-Path $PSScriptRoot 'config/settings.json'),
@@ -16,7 +17,7 @@ param(
     [switch]$RenewLocalAuth
 )
 if ($HyperV) {
-    if ($PSBoundParameters.Keys | Where-Object { $_ -notin 'HyperV','SkipProviderLogin','AdminProvider','AdminModel','RequireManagementKey','LanAddress' }) { throw 'For VM-specific options run install-vm.ps1 directly.' }
+    if ($PSBoundParameters.Keys | Where-Object { $_ -notin 'HyperV','SkipProviderLogin','AdminProvider','AdminModel','RequireManagementKey','LanAddress','Https','WebPort','CertificateFile','KeyFile','ExtraDnsName' }) { throw 'For VM-specific options run install-vm.ps1 directly.' }
     $vmOptions=@{} + $PSBoundParameters
     $vmOptions.Remove('HyperV')
     & "$PSScriptRoot/install-vm.ps1" @vmOptions
@@ -25,6 +26,7 @@ if ($HyperV) {
 if ($SkipProviderLogin -or $AdminProvider -or $AdminModel) { throw 'Provider options apply to the Hyper-V installer.' }
 if ($PSBoundParameters.ContainsKey('RequireManagementKey')) { throw 'RequireManagementKey applies to the Hyper-V portal.' }
 if ($LanAddress) { throw 'LanAddress applies to the Hyper-V portal.' }
+if ($Https -or $WebPort -or $CertificateFile -or $KeyFile -or $ExtraDnsName) {throw 'Portal TLS and port options require -HyperV.'}
 . (Join-Path $PSScriptRoot 'scripts/common.ps1')
 . (Join-Path $PSScriptRoot 'scripts/team.ps1')
 if (-not $IsWindows) { throw 'This installer requires native Windows and PowerShell 7.' }

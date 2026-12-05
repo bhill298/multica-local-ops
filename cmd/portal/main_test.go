@@ -138,6 +138,35 @@ func TestOperatorKeyModes(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPSPortalOrigins(t *testing.T) {
+	for _, port := range []int{443, 8443} {
+		p := portal{cfg: config{Prefix: "multica", Port: port, CertificateFile: "cert.pem"}}
+		suffix := ""
+		if port != 443 {
+			suffix = fmt.Sprintf(":%d", port)
+		}
+		home := "https://multica.lan" + suffix
+		h := p.handler()
+		for _, role := range []string{"user", "admin"} {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", home+"/"+role, nil))
+			if got := w.Header().Get("Location"); got != "https://multica-"+role+".lan"+suffix+"/login" {
+				t.Fatalf("incorrect TLS redirect %q", got)
+			}
+		}
+		for origin, want := range map[string]int{home: 400, strings.Replace(home, "https:", "http:", 1): 403} {
+			r := httptest.NewRequest("POST", home+"/api/action", strings.NewReader(`{"action":"unknown"}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Origin", origin)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Errorf("origin %s: got %d, want %d", origin, w.Code, want)
+			}
+		}
+	}
+}
 func TestProxyTranslatesOnlyItsOwnOrigin(t *testing.T) {
 	const public = "http://multica-user.lan"
 	var target string
