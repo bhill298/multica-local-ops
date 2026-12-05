@@ -1,14 +1,68 @@
-# Optional HTTPS with a Pi and Dynu
+# Optional HTTPS for the Windows portal and Pi proxy
 
-The Windows installer serves `http://multica.lan`, `http://multica-user.lan`
-and `http://multica-admin.lan` on loopback. Enabling LAN access adds an HTTP
-listener. Neither mode installs an ACME client, requests DNS credentials or
-requires a certificate. Use this guide only if you want a separate HTTPS
-entry point for all three pages.
+## Windows portal TLS
+
+A fresh install defaults to loopback HTTP. For a single HTTPS listener port
+on Windows, run `./install.ps1 -HyperV -Https`. To convert an existing VM,
+run `./hyperv/Install-Portal.ps1 -Https -WebPort 8443`. Its LAN binding is
+preserved. The entry points are `https://multica.lan:8443/`,
+`https://multica-user.lan:8443/` and `https://multica-admin.lan:8443/`.
+The installer closes the legacy portal and dashboard forwarding ports.
+The portal reaches each guest dashboard over an on-demand SSH stream.
+
+Setup generates a self-signed ECDSA P-384 server certificate valid for
+9,999 days and an unencrypted PKCS#8 key. For the default installation,
+find `cert.pem` and `key.pem` under `%LOCALAPPDATA%\MulticaVM\portal\tls`.
+Setup restricts the directory to the operator, SYSTEM and administrators.
+Reinstalls reuse the pair. For extra certificate names, pass
+`-ExtraDnsName` with the DNS names at generation time. The portal routes
+the three configured hostnames. A reverse proxy should send one of those
+as its upstream Host.
+
+To use an existing certificate, supply both files. The certificate PEM
+contains the leaf first, followed by any intermediates. Use an unencrypted
+matching key and a certificate covering all three portal names. Keep these
+files in a private directory outside the checkout, readable by the Windows
+account that runs the portal. Rerun the portal installer after replacement
+to reload the files and refresh the health checks.
+
+```powershell
+./hyperv/Install-Portal.ps1 -Https -WebPort 8443 -CertificateFile C:\certs\portal-chain.pem -KeyFile C:\certs\portal-key.pem
+```
+
+For direct browser access, trust the generated public certificate on that
+client or use a certificate issued by a CA the client already trusts.
+Setup does not change the system trust store. For an nginx reverse proxy
+that already serves a public certificate, copy **only the Windows public
+certificate** (or its issuing CA) to the Pi, e.g. to
+`/etc/nginx/multica-upstream.pem`. Keep using the public certificate and key
+on nginx's browser-facing listener.
+
+In the [nginx example](examples/multica-https.conf), for an HTTPS upstream
+replace `proxy_pass` and `proxy_set_header Host` with the following. Use
+your Windows LAN IP and portal port. In the origin map **values** and
+the three `proxy_redirect` **source** URLs, change each `http://<name>.lan`
+to `https://<name>.lan:8443`. The public names and destinations stay the same.
+
+```nginx
+proxy_pass https://192.168.1.50:8443;
+proxy_ssl_server_name on;
+proxy_ssl_name $multica_upstream_host;
+proxy_ssl_trusted_certificate /etc/nginx/multica-upstream.pem;
+proxy_ssl_verify on;
+proxy_set_header Host $multica_upstream_host:8443;
+```
+
+Run `sudo nginx -t && sudo systemctl reload nginx` on the Pi. An existing
+proxy pointing at the retired HTTP port will return a gateway error until
+its upstream is updated.
+
+## Public certificate on a Pi
 
 In this example, the Pi runs acme.sh and nginx. The browser connects to
-the Pi over HTTPS. The Pi proxies to the Windows portal over HTTP on your
-trusted LAN. The certificate and private key stay on the Pi. You can keep
+the Pi over HTTPS. The example below assumes a Windows HTTP upstream. Use
+the HTTPS upstream settings above for an encrypted LAN hop. The public-facing
+certificate and private key stay on the Pi. With an HTTP upstream you can keep
 using the existing HTTP bookmarks, including when the Pi proxy is offline.
 
 ## 1. Install acme.sh on the Pi

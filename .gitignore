@@ -1,4 +1,8 @@
 *.exe
+*.pem
+*.key
+*.pfx
+*.p12
 config.json
 logs/
 .env

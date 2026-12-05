@@ -4,6 +4,7 @@ param([string]$Name='Multica-Ubuntu',[string]$SourceIso,
     [string]$Directory="$env:LOCALAPPDATA/MulticaVM/media",
     [int]$Processors,[int]$MaximumGiB,[ValidateRange(40,2048)][int]$DiskGiB=128,[ValidateRange(1,65535)][int]$WebPort,
     [ValidateRange(1,52)][int]$Keep=4,[switch]$SkipProjectDrive,
+    [switch]$Https,[string]$CertificateFile,[string]$KeyFile,[string[]]$ExtraDnsName,
     [ValidateSet('On','Off')][string]$NestedVirtualization,[switch]$PromptForLoginCode,[switch]$SkipProviderLogin,[switch]$RequireManagementKey,[ipaddress]$LanAddress,
     [ValidateSet('codex','claude','agy')][string]$AdminProvider,[string]$AdminModel)
 $ErrorActionPreference='Stop'
@@ -31,6 +32,9 @@ if ($AdminProvider) { $adminOptions.AdminProvider=$AdminProvider }
 if ($AdminModel) { $adminOptions.Model=$AdminModel }
 & "$PSScriptRoot/hyperv/Connect-Guest.ps1" -Name $Name -Directory $Directory -Action Provision -PromptForLoginCode:$PromptForLoginCode @adminOptions
 $webOptions=@{}
+foreach ($option in 'Https','CertificateFile','KeyFile','ExtraDnsName') {
+    if ($PSBoundParameters.ContainsKey($option)) {$webOptions[$option]=$PSBoundParameters[$option]}
+}
 if ($WebPort){$webOptions.WebPort=$WebPort}
 if ($LanAddress){$webOptions.LanAddress=$LanAddress}
 if ($PSBoundParameters.ContainsKey('RequireManagementKey')) {$webOptions.RequireManagementKey=$RequireManagementKey}

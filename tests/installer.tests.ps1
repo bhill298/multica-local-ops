@@ -17,6 +17,16 @@ try {
     & "$PSScriptRoot/upstream-sql.tests.ps1" -Fixture (Join-Path $temporary 'upstream-sql')
     $checks++
     & "$PSScriptRoot/dashboard-health.tests.ps1"
+    $tlsDir=Join-Path $temporary 'portal-tls'
+    & "$repo/hyperv/New-LocalTlsCertificate.ps1" -Directory $tlsDir -DnsName 'portal.example','workspace.example' -IPAddress '127.0.0.1'
+    $leaf=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPemFile("$tlsDir/cert.pem","$tlsDir/key.pem")
+    $ec=[Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($leaf)
+    try {
+        Assert ($ec.ExportParameters($false).Curve.Oid.Value -eq '1.3.132.0.34' -and $leaf.HasPrivateKey) 'Expected P-384 and a matching unencrypted PEM key.'
+        Assert (($leaf.NotAfter.ToUniversalTime()-$leaf.NotBefore.ToUniversalTime()).TotalDays -eq 9999) 'Incorrect certificate lifetime.'
+        Assert ($leaf.MatchesHostname('workspace.example') -and $leaf.MatchesHostname('127.0.0.1')) 'Missing dashboard subject alternative names.'
+    } finally {$ec.Dispose(); $leaf.Dispose()}
+    $checks++
     & "$PSScriptRoot/portal-restore.tests.ps1" -Fixture (Join-Path $temporary "operator's files")
     $checks++
     & "$PSScriptRoot/promote-release.tests.ps1" -Fixture (Join-Path $temporary 'promotion')

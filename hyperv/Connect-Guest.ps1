@@ -28,10 +28,11 @@ $portalConfig=Join-Path $operatorDir 'portal/portal.json'
 if (Test-Path $portalConfig) {
     $pc=Get-Content $portalConfig -Raw | ConvertFrom-Json
     if ($pc.name -ne $Name) {throw 'Wrong operator profile for this VM.'}
-    $suffix=if ($pc.port -ne 80){":$($pc.port)"}
-    $homeUrl="http://$($pc.prefix).lan$suffix"
-    $dailyUrl="http://$($pc.prefix)-user.lan$suffix"
-    $adminUrl="http://$($pc.prefix)-admin.lan$suffix"
+    $scheme=if ($pc.scheme){$pc.scheme}else{'http'}
+    $suffix=if ($pc.port -ne ([uri]("${scheme}://localhost")).Port){":$($pc.port)"}
+    $homeUrl="${scheme}://$($pc.prefix).lan$suffix"
+    $dailyUrl="${scheme}://$($pc.prefix)-user.lan$suffix"
+    $adminUrl="${scheme}://$($pc.prefix)-admin.lan$suffix"
 }
 if ($Action -eq 'Manage') {
     if (!$pc) {throw 'Install the Windows management portal first.'}
@@ -159,6 +160,7 @@ To reuse a current admin login without a browser prompt, for example:
             return
         }
         $remotePort=if ($Action -eq 'AdminUI') {43230} else {43130}
+        if ($pc.scheme -eq 'https') {throw 'Use the HTTPS dashboard URL without -LocalPort.'}
         $browserHost=if ($Action -eq 'AdminUI') { '127.0.0.1' } else { 'localhost' }
         Write-Host "Open http://${browserHost}:$LocalPort while this tunnel is running."
         ssh @opts -o ExitOnForwardFailure=yes -N -L "127.0.0.1:${LocalPort}:127.0.0.1:$remotePort" $target

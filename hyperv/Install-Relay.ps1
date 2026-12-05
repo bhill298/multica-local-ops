@@ -10,6 +10,8 @@ Copy-Item "$PSScriptRoot/UI-Relay.ps1" $relay -Force
 $config=Join-Path $dir relay.json
 $portalConfig=Join-Path $profileDir portal/portal.json
 $Portal=$Portal -or (Test-Path $portalConfig)
+$pc=if ($Portal){Get-Content $portalConfig -Raw | ConvertFrom-Json}
+$tls=$pc.scheme -eq 'https'
 @{name=$Name;state="$env:ProgramFiles/MulticaVM/$Name/vm.json";key="$profileDir/keys/operator";known="$profileDir/known_hosts";ports=$ports;portal=[bool]$Portal} | ConvertTo-Json | Set-Content $config
 $cmd='powershell.exe -NoLogo -NoProfile -NonInteractive -File "{0}" -Config "{1}"' -f $relay,$config
 $vbs=Join-Path $dir relay.vbs
@@ -34,20 +36,25 @@ foreach ($child in Get-CimInstance Win32_Process -Filter "Name='ssh.exe'") {
         Stop-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
     }
 }
-Register-ScheduledTask -TaskName $taskName -Trigger $trigger -Action $action -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskName $taskName
+if ($tls) {
+    # The portal opens private SSH streams on demand in HTTPS mode.
+    Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
+} else {
+    Register-ScheduledTask -TaskName $taskName -Trigger $trigger -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+    Start-ScheduledTask -TaskName $taskName
+}
+$landing="http://127.0.0.1:$($ports.home)"
 $routes=@{user="http://localhost:$($ports.daily)/login";admin="http://127.0.0.1:$($ports.admin)/login"}
 if ($Portal) {
-    $pc=Get-Content $portalConfig -Raw | ConvertFrom-Json
-    $suffix=if ($pc.port -ne 80) { ":$($pc.port)" }
-    foreach ($kind in 'user','admin') { $routes[$kind]="http://$($pc.prefix)-$kind.lan$suffix/login" }
+    $scheme=if ($tls){'https'}else{'http'}
+    $suffix=if ($pc.port -ne ([uri]("${scheme}://localhost")).Port) { ":$($pc.port)" }
+    foreach ($kind in 'user','admin') { $routes[$kind]="${scheme}://$($pc.prefix)-$kind.lan$suffix/login" }
+    if ($tls){$landing="https://$($pc.prefix).lan$suffix"}
     Start-ScheduledTask -TaskName "$Name management portal"
 }
 $checkApps=$Portal -and (Get-Content "$env:ProgramFiles/MulticaVM/$Name/host-status.json" -Raw | ConvertFrom-Json).vm -eq 'Running'
-$handler=[Net.Http.HttpClientHandler]::new()
-$handler.AllowAutoRedirect=$false
-$handler.UseProxy=$false
-$http=[Net.Http.HttpClient]::new($handler)
+. "$PSScriptRoot/Dashboard-Health.ps1"
+$http=New-DashboardHttpClient $pc
 $http.Timeout=[TimeSpan]::FromSeconds(3)
 try {
     $deadline=[datetime]::UtcNow.AddSeconds(45)
@@ -55,7 +62,7 @@ try {
         $ready=$true
         foreach ($route in $routes.GetEnumerator()) {
             try {
-                $response=$http.GetAsync("http://127.0.0.1:$($ports.home)/$($route.Key)").GetAwaiter().GetResult()
+                $response=$http.GetAsync("$landing/$($route.Key)").GetAwaiter().GetResult()
                 try { $ready=$ready -and [int]$response.StatusCode -eq 302 -and $response.Headers.Location.AbsoluteUri -eq $route.Value }
                 finally { $response.Dispose() }
                 if ($checkApps) {
