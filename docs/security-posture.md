@@ -146,8 +146,7 @@ Claude also has tool deny rules and settings that restrict its own file tools
 outside working directories, including in bypass mode. Those do not constrain
 arbitrary Python/PowerShell subprocess file access. WSL2 sandboxing would need
 unsandboxed retries disabled, availability checks and checks of Windows interop
-and host-tool access. None of that was configured or tested in this follow-up.
-Claude's configuration was left unchanged as requested. See
+and host-tool access. This deployment used native Windows Claude. See
 [Claude file-tool restrictions](https://code.claude.com/docs/en/permissions#block-file-tool-reads-and-writes-outside-the-working-directories).
 
 ## Host tools and application authentication

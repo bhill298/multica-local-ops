@@ -1,15 +1,8 @@
 # Docker cleanup and recovery: November 20, 2026
 
-The user's Docker cleanup removed every container, including the live Multica
-stack, and both live Multica data volumes. The retained images, Windows runtime,
-private configuration, provider logins, supervisor task and private backups
-survived. Removing an image is usually reversible by downloading it again;
-removing the database volume removes the actual application history.
+A Docker cleanup removed the native Multica containers and both data volumes. The Windows runtime, provider logins, scheduled task and private backups survived. Restoring the November 14 backup recovered the workspace up to that date. Later database changes were lost.
 
-With the user's explicit approval, the November 14 backup was restored on the
-same localhost ports. Changes made after that snapshot are **not** in the
-restored database. The later test findings and source remain in this repository;
-their raw files remain separately on Windows where they were retained.
+Before removing Docker volumes, back up the database and uploads. Rebuilding the containers alone won’t recover them.
 
 ## What the running installation needs
 

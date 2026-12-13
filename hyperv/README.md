@@ -12,7 +12,8 @@ without nested virtualization support, or to omit device access, run
 setting when you omit this option. To change it, finish active jobs, shut
 down the VM and rerun the installer with `-NestedVirtualization On` or
 `Off`. Provisioning rebuilds the workers and reconciles their device mappings.
-Git preserves the setup and test procedures. A fresh install needs internet
+
+A fresh install needs internet
 access to download the Ubuntu ISO, apt packages, Docker images, upstream
 Multica source and provider tools. The Ubuntu ISO checksum, Multica commit,
 service image digests and Codex/Claude CLI versions are pinned. Base image
@@ -20,9 +21,9 @@ tags, distro packages and Agy's installer can change. New VMs use the
 [pinned Multica release](initial-release.json). Use `./update-vm.ps1` to
 check for a newer release and `./update-vm.ps1 -PromoteInstalled` to make
 an accepted VM update the default for new installs. Promotion automatically
-commits a clean baseline file locally. You decide when to push.
-A new install
-creates local keys and an empty workspace. At the end of an interactive
+commits the baseline file locally without pushing it.
+
+A new install creates local keys and an empty workspace. At the end of an interactive
 install, pick any combination of `codex`, `claude`, and `agy`, type `all`,
 or press Enter to skip sign-in. Use `./install.ps1 -HyperV -SkipProviderLogin`
 for unattended setup. Providers can be connected later. The default lead
@@ -49,50 +50,9 @@ database dumps, or checkpoints.
 
 ### Blank-disk test, November 20, 2026
 
-We started with pushed commit `89e9168` and kept the existing VM running.
-The test used its own operator key, verified Ubuntu 26.04.1 ISO, new 64 GiB
-disks, Windows ports and project drive. Two issues showed up before the final
-clean pass:
+A second installation of Multica 0.11.1 on a blank disk used separate ports, keys and a separate drive letter. Both dashboards accepted their own logins. Both queues ran jobs against a local test server. The daily workers could read the input folder, write to the exchange folder and use KVM. Tests confirmed that the Windows host blocked connections from the worker.
 
-* On first boot, the admin daemon briefly reported its status without a daemon
-  ID. Setup now waits for the ID and an online runtime before binding the agent.
-* Windows had reserved the first set of test ports. They had no listeners,
-  but OpenSSH still could not bind them. Setup now checks each port before
-  preparing the media and checks both redirects through the scheduled relay
-  before printing the quick start.
-
-With those changes, the installer ran unattended from a new blank disk through
-the Windows quick start. Both daemons reported Multica 0.11.1. The daily
-workspace had its eight default agents and three online provider runtimes.
-The separate admin workspace had its Codex worker. In a fresh Edge profile,
-both default PIN logins worked at the same time and each account saw only its
-own workspace. The test drive used Y: alongside the existing Z: drive.
-
-Each queue completed a job through its real Codex daemon, using a loopback
-test server in place of a paid model. On the preceding run we also switched
-the admin worker to Claude, Agy (Gemini 3.8 Flash Low), and back to Codex.
-Its agent ID stayed the same. These installs used `-SkipProviderLogin`.
-The browser sign-ins above were for Multica itself. The tests of real
-provider accounts are documented under [VM administrator](#vm-administrator).
-
-We wrote a file from Windows and read it in all three containers, then read
-a worker's reply from Windows. Even container root received a read-only
-filesystem error on the input mount. Each worker could open `/dev/kvm`
-and query its API. The three daily control-plane containers had no KVM
-device. The Codex worker could reach neither of two test listeners on the
-Windows host (the virtual gateway and the host's LAN address). Both listeners
-worked with a temporary allow rule, then became unreachable when we removed it.
-
-Restoring a Hyper-V production checkpoint brought back the earlier file
-contents and one database row. The later file edit and second row disappeared.
-Ubuntu had a new boot ID. The Windows relay reconnected automatically, both
-browser logins worked, and each queue completed another job. The project
-drive still worked in both directions. This run rebooted the guest only.
-
-Afterward we removed the test VMs, disks, checkpoints, scheduled tasks,
-drive mapping, media builder, ISOs and private operator files. The original
-VM kept its ID, all three original web endpoints returned HTTP 200 and its
-Z: project drive was accessible.
+Restoring a production checkpoint rolled back both a file change and a database change. The dashboard connections and project drive recovered after the guest rebooted. **Save newer work outside the VM before restoring.**
 
 ### Run a second installation on the same Windows host
 
@@ -227,13 +187,6 @@ pairing file. The page saves the key in the browser and removes it from the
 address bar. You can then use the plain bookmark. Switching back to direct
 access clears the key and removes the pairing file and owned Start shortcut.
 Enabling pairing again generates a new key.
-
-We tested direct access from a fresh Edge profile on the installed VM. The
-landing-page link loaded status and refreshed it without an authorization
-header. A separate keyed portal rejected the unpaired browser, accepted
-the pairing link and reopened the plain bookmark. The disposable installer
-test also checked that a repair retained the generated key and uninstall
-removed the shortcut.
 
 The management page shows Hyper-V power state, boot autostart, individual
 worker registrations and running or stopped Multica containers with their
@@ -558,20 +511,7 @@ in the agent's environment. The temporary agent was archived.
 
 ### Automatic startup test, November 20, 2026
 
-Two Ubuntu reboots changed the guest address. Windows found the new address
-and restored all three forwards without operator intervention. Both databases
-and dashboards returned, the daily instance listed its three provider runtimes,
-and the admin instance listed only its own Codex runtime. In one fresh Edge
-profile, both dashboard links signed in and showed their respective workspace.
-The daily containers could not connect to the admin web or API ports on the
-guest interface or their Docker gateways.
-
-The first real admin job exposed a missing `codex-code-mode-host` executable.
-Setup now installs it alongside Codex from the same pinned image. After the
-second reboot, the admin agent reported the correct new Linux boot ID,
-confirmed the worker and landing services were active, and obtained UID 0
-from `sudo -n id -u`. This test restarted Ubuntu; the physical Windows reboot
-test below was on an older setup.
+After two Ubuntu restarts, Windows restored the dashboard forwards at the guest's new address. The daily and admin dashboards stayed separate and the admin worker could run a maintenance task. This test covered guest reboots. See the [Windows restart test](#physical-windows-reboot-test-november-20-2026) for host behavior.
 
 ## Boot, isolation and recovery
 
@@ -610,28 +550,9 @@ not individually probed.
 
 ## Physical Windows reboot test, November 20, 2026
 
-The host booted at 12:29:47 Mountain time. Ubuntu booted at 12:30:28, the
-Codex container started at 12:30:33, and the Windows console sign-in event
-was at 12:47:16. Stock Multica marked the interrupted Builder execution
-failed. A new execution on the same child issue picked up the durable
-checkpoint, appended ten records between 12:31:46 and 12:32:05, and
-completed. Reviewer finished independently. Mika closed the root at
-12:34:49 and the root timer was disabled. All this happened before sign-in
-without operator intervention.
+After a graceful Windows restart, the interrupted job resumed from a saved checkpoint and finished before sign-in. Verification found all 926 records. Jobs need their own checkpoints to resume this way. Check for duplicate external changes before retrying interrupted work.
 
-The independent verification checked all 926 linked records (916 from the
-first guest boot and 10 from the next). The first ten records still matched
-the bytes saved on Windows before restart. This test covers a graceful
-Windows restart and a checkpoint-aware workload. It does not establish
-exactly-once external side effects or recovery from a power cut.
-
-The dashboard returned HTTP 200 and the admin daemon and admin containers
-stayed offline. Hyper-V changed the guest subnet. The refreshed network
-policy passed both host canaries again. The old persistent Explorer mapping
-was unavailable after sign-in. The new logon task was exercised against
-that actual stale mapping and restored the same drive letter. A worker-created
-file and the checkpoint prefix were both read through the repaired drive.
-The drive fix was tested by invoking the registered logon task after this boot.
+The old Explorer mapping failed after the guest subnet changed. Running the new logon task manually restored the drive and access to project files. This test predates KVM.
 
 ## KVM and Dynamic Memory
 

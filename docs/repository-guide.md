@@ -1,15 +1,9 @@
 # Repository and installation guide
 
-This repository contains the source and summarized documentation needed to
-recreate the selected stock Multica installation. It is an installer source
-package, not an offline image or a backup of the live workspace database.
+To install Multica on another machine, follow the [VM guide](../hyperv/README.md). To keep your existing workspace, back up the VM first. A fresh install starts with an empty database.
 
 ## Documentation map
 
-Start with the [VM operating guide](../hyperv/README.md) for the current
-deployment, including the physical reboot result and Explorer drive fix.
-The native Windows supervisor, host permission tests and native adoption
-instructions below document the earlier deployment.
 
 | File | What it covers |
 | --- | --- |
@@ -110,54 +104,15 @@ Browser, Agy boundary and durable checkpoint diagnostics are included as example
 Installation fetches and builds the pinned Multica source; this repository carries no Multica
 source fork.
 
-On another machine, install the documented prerequisites and sign the provider
-CLIs in normally. Run the installer from the README. It generates machine-specific
-IDs and private runtime configuration. Installation needs network access for
-upstream source, images and dependencies; authenticated model calls use the
-provider's service. "Local" describes the orchestration services and data, not
-offline model inference.
+The VM installer puts the provider CLIs in the worker images. The native installation uses CLIs on Windows. Both need network access to install dependencies and contact remote providers.
 
-The VM installer builds the provider CLIs into the worker images. The earlier
-native installation used provider CLIs installed on Windows. Provider
-subscriptions and model availability can change independently.
+## What to back up
 
-## What Git deliberately excludes
-
-| Excluded item | Where it lives / consequence |
-| --- | --- |
-| Secrets and provider logins | Private runtime/profile and provider home directories; authenticate normally on a fresh machine |
-| Live account, issues, conversations and uploaded files | Docker database/uploads volumes; use private backups to preserve data rather than publishing it |
-| Generated CLI/supervisor binaries and build caches | Rebuilt by installation under the runtime directories |
-| Raw framework trials, patch exports and model/session transcripts | Relevant narrative reports/plans are preserved in `docs/history`; raw sessions, downloaded upstream trees, retired fork binaries/patch exports and generated deliverables are excluded |
-| Generated Office proof documents/receipts and machine-local MCP config | Ignored under `tools/office-fixture`; source, setup and tests are included |
-
-Consequently, pushing this repository preserves the supported installation work
-and its documentation. It does not save all historical trial artifacts or clone
-the live application state. Keep any wanted historical material and private
-backups separately before deleting `tmp`. The Office source and relevant narrative
-notes no longer depend on retaining the old trial directories. Its generated
-configuration must be regenerated if the repository is moved.
+Keep private copies of the database, uploads, project files, runtime settings and provider logins. The repo holds the source and setup instructions. See [VM backup and recovery](update-multica.md) for checkpoints, exports and rollback.
 
 ## Historical native Windows layout
 
-The table below records the retired native pilot. The current VM deployment
-and its dashboard entry points are in the [VM operating guide](../hyperv/README.md).
-
-| Location | Purpose |
-| --- | --- |
-| `C:/Users/brennan/Desktop/proj/tmp/scratch-projects/multica-local-ops` | This Git source repository; move/clone it somewhere durable before clearing `tmp` |
-| `C:/Users/brennan/.multica/local-ops` | Live Compose file, private `.env`, install manifest, copied helpers/assets, clean upstream checkout, logs, builds and private backups |
-| `C:/Users/brennan/.multica/stock-runtime/bin` | Active stock `multica.exe` and external `supervisor.exe` |
-| `C:/Users/brennan/.multica/workspaces-local` | Native task working directories and session material |
-| `C:/Users/brennan/.multica/profiles/orchestration-trial-20261024` | Active local Multica profile, PAT and daemon files; the historical profile name is still in use |
-| Docker volumes `orchestration-trial-multica_pgdata` and `orchestration-trial-multica_backend_uploads` | Current database and uploaded files |
-| Scheduled task `Multica Local Supervisor` | Hidden daemon recovery at user logon and on its repeating check |
-| `http://localhost:43130/local-work/chat` | Current workspace UI; API is on port 43131 |
-
-Normal operation no longer depends on keeping the source checkout in `tmp`.
-Individual historical/test projects can still refer to folders there. The old
-disabled supervisor and old fork/broker rollback files are different paths;
-consult cleanup before removing anything.
+See the [native installation paths](../README.md#use-and-manage-it) for the runtime files, CLI profile and Docker volumes. The scheduled task `Multica Local Supervisor` restarts the daemon after Windows sign-in. Check [cleanup instructions](cleanup.md) for files still referenced by older projects before deleting a checkout.
 
 ## Native stock pilot compared with the old Multica fork
 
@@ -170,15 +125,4 @@ consult cleanup before removing anything.
 | Office proof | Independent of the fork; source/setup/tests are bundled as an optional tool. It is not a general desktop feature or part of the selected daily team |
 | Permission requests from stock adapters | Automatic approval code still exists. Never-ask avoids that route for Codex; changing to an asking policy does not add owner review |
 
-The main deliberate capability loss is one-off human-reviewed runtime escalation.
-That is the tradeoff for removing the broker fork. Known access needs are granted
-ahead of time, and unavailable access fails inside the runtime instead of waiting
-in a custom queue. The old broker also had observed launch failures and expiring
-requests; it did not provide a proven reliable path for hours-away work.
-
-No recovery or accepted-completion regression was observed in the tested stock
-workflows. This is bounded test evidence, not proof every fork behavior is
-identical. Sign-in dependence, hung-but-live daemon handling, worktree permission
-setup, persistent old-session grants, model mistakes, incomplete Windows upstream
-tests and unverified monetary caps remain documented limits. Swarm's custom
-pause/resume/fencing work was a different fork and was never a Multica feature.
+The stock setup has no approval broker. Set required permissions before starting a job. See [access and permissions](security-posture.md) and [native test findings](findings.md) for limits on recovery, permissions and spending.
