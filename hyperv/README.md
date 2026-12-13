@@ -206,9 +206,9 @@ privileged operation. Ordinary dashboard use, status and update checks run
 as the signed-in user.
 
 Check for updates compares the installed pins with upstream's stable release
-and registry images while Ubuntu is running. Install checks again, pauses the
-idle admin workspace, and uses the same checkpoint, export and migration as
-`update-vm.ps1`. It restores the admin workspace after a successful upgrade.
+and registry images while Ubuntu is running. Install checks both queues, stops the admin containers and VM Admin daemon,
+and uses the same checkpoint, export and migration as `update-vm.ps1`.
+It restarts the admin plane after a successful upgrade.
 Staging tests the daemon flags against each candidate CLI. After a web
 upgrade the portal checks both Windows login links against their pre-update
 results. A new outage is reported with its URL and last error. The upgrade

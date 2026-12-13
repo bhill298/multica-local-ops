@@ -30,7 +30,7 @@ if (location.pathname === "/manage") {
     el("details").append(h, t);
   }
   function status(s) {
-    el("summary").textContent = "VM: " + s.vm + " · Start with Windows: " + s.boot + " · Last host check: " + new Date(s.checked).toLocaleString();
+    el("summary").textContent = "VM: " + s.vm + " · VM startup at Windows boot: " + s.boot + " · Last host check: " + new Date(s.checked).toLocaleString();
     el("details").replaceChildren();
     if (s.guest) {
       table("Agents", ["Workspace", "Agent", "Runtime", "Status"], (s.guest.agents || []).map(a => [a.workspace, a.name, a.runtime, a.status]));
@@ -44,7 +44,7 @@ if (location.pathname === "/manage") {
     const boot = el("boot");
     boot.hidden = !["enabled","disabled"].includes(s.boot);
     boot.dataset.action = s.boot === "enabled" ? "boot-off" : "boot-on";
-    boot.textContent = s.boot === "enabled" ? "Disable automatic VM startup" : "Enable automatic VM startup";
+    boot.textContent = s.boot === "enabled" ? "Disable VM startup at boot" : "Enable VM startup at boot";
   }
   async function request(path, options = {}) {
     const response = await fetch(path, {...options, headers:{...headers, ...options.headers}});
@@ -73,8 +73,8 @@ if (location.pathname === "/manage") {
             stop: "Shutting down the VM",
             restart: "Restarting the VM",
             install: "Updating Multica",
-            "boot-on": "Enabling automatic VM startup",
-            "boot-off": "Disabling automatic VM startup"
+            "boot-on": "Enabling VM startup at boot",
+            "boot-off": "Disabling VM startup at boot"
           };
           el("summary").textContent = (progress[j.action] || "Working") + "…";
           await new Promise(resolve => setTimeout(resolve, 1000));

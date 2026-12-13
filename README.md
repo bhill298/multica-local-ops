@@ -81,7 +81,7 @@ before dispatching the first run:
 ./new-goal.ps1 -HyperV -Title "Review the project" -OutcomeFile ./outcome.txt
 ```
 
-Use the daily dashboard to check progress or send a correction. Workers can share files through the exchange folder. The admin workspace has a separate queue and credentials.
+Use the daily dashboard to check progress or send a correction. Workers can share files through the exchange folder. The admin instance has its own database, queue and credentials.
 
 
 To add an agent, select its runtime in the dashboard and set its model and
@@ -138,7 +138,7 @@ Open [Local Work](http://localhost:43130/local-work/chat). On the login screen:
 1. Enter `orchestration-trial@example.test` and request a code.
 2. Enter `888888`. You do not need to receive an email.
 
-Anyone who can reach the service and knows this code can sign in. Keep both published ports on `127.0.0.1`. Do not expose this setup through a public port or tunnel. The browser can expire a session before the server token expires. The local CLI uses a separate, renewable 90-day token.
+Anyone who can reach the service and knows this code can sign in. Keep both published ports on `127.0.0.1`. Do not expose this setup through a public port or tunnel. The browser can expire a session before the server token expires. The local CLI uses a separate, renewable 90-day personal access token (PAT).
 
 ### Use and manage it
 
