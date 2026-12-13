@@ -139,11 +139,4 @@ history. The six daily Codex agents were not reconfigured.
 
 ## Coverage limits
 
-Physical reboot recovery after Windows sign-in passed on the reduced stock
-deployment. No pre-login recovery, eight-hour completed run, hard model-spending
-stop, general desktop control, configured browser MCP service or equivalent
-Claude/Agy sandbox/reboot pilot is claimed. Fresh installation was tested on
-this existing Windows machine with prerequisites already present, not a clean
-Windows VM. Adoption of the main
-working deployment was completed with explicit approval; a full disaster restore
-remains untested.
+The native deployment recovered after Windows sign-in. Testing used a PC with the prerequisites already installed. It covered neither pre-login recovery nor a full disaster restore. The reboot test used Codex. Claude and Agy were tested separately without a reboot.

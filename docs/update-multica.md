@@ -5,10 +5,7 @@ From the Windows landing page, choose **Manage installation**, then
 opens directly. If you enabled a management key, pair that browser once.
 [Portal access settings](../hyperv/README.md#windows-management)
 
-The portal checks
-both queues, pauses the admin plane for an upgrade, runs the updater below
-and brings the admin plane back. The command-line procedure covers explicit
-release selection, restore and backup cleanup.
+The portal checks both queues, pauses the admin workspace and restarts it after a successful update. Use PowerShell to select a specific release, restore a checkpoint or clean up backups.
 
 From the repo root, run `./update-vm.ps1` to see the installed commit and the
 latest stable upstream release. This also checks whether GitHub Container
@@ -30,20 +27,7 @@ for setup. Run the exact command printed by the plan, for example:
 The script pulls the backend and web images by digest and builds the matching
 Multica binary into copies of your three installed worker images. This keeps
 their Codex, Claude and Agy versions intact. It leaves PostgreSQL pinned.
-The compiler stamps the CLI with the release tag matching its pinned source
-commit. Update staging checks the reported version and commit before activation.
-The web app uses the daemon's registered CLI version to enable **Create with
-agent**. On v0.11.1 the previous unstamped build reported `dev` and blocked
-that flow. After reconnecting all four daemons, both dashboards enabled it
-and a daily browser submission created a completed issue.
-Staging also invokes `multica daemon start --foreground --no-auto-update --no-auto-reload --help`
-in each candidate worker image. The temporary containers have no network
-or mounted worker homes. A rejection stops staging before migration and
-reports the provider, command, exit code and CLI diagnostic. Changes to
-help wording and additional flags are harmless. A second invocation uses a
-made-up flag. If help mode accepts it or the control cannot run, the updater
-warns that the check was inconclusive. Runtime registration is still checked
-after migration.
+Staging checks the CLI version, commit and required flags in each worker image. If a check fails, review the provider and error message before retrying.
 
 Before changing the running application it takes a production checkpoint and
 exports that checkpoint to a private Windows directory. Both contain the VM's
@@ -60,25 +44,9 @@ the admin plane and re-enable its automatic startup. Do the same after
 restoring an update checkpoint taken while the admin plane was paused.
 Try a small real task with the providers you rely on after an upgrade.
 
-**Windows dashboard check.** For a web update, the portal tests both configured
-Windows `/login` addresses before it pauses the admin workspace and again
-after it restarts that workspace. The checks make unauthenticated GET requests
-with no system HTTP proxy. They accept a 2xx response and follow up to five
-same-origin redirects. Page text, layout and model-provider availability
-do not affect the result.
+The portal checks both Windows login pages before and after updating. If a previously working URL stays down, check the error and backup location in the result. **The upgrade may already have applied.** The portal shows a restore command once the checkpoint and export are ready. Review the receipt before restoring.
 
-The portal retries startup failures for about 45 seconds after the update.
-If a previously reachable URL stays down, the result says the upgrade was
-applied and Windows dashboard verification failed. It gives the URL, last
-HTTP or connection error, and backup location. Once the checkpoint and export
-are ready, a failed web update also shows a restore command for that specific
-backup. Copy it into an administrator PowerShell window on the Windows host.
-The command uses the installed script's full path and works from any directory.
-Restoring is manual and rewinds the whole VM, including work done since the
-checkpoint. A URL down both times is reported as a pre-existing outage. A
-recovered URL passes. These checks run only for an actual web update.
-The standalone terminal updater finishes with the admin workspace paused;
-check its Windows login link after you bring that workspace back.
+The command-line updater leaves the admin workspace paused. Check its Windows login page after starting it again.
 
 **Keep the backup ID printed by the script.** Under
 `%ProgramFiles%\MulticaVM\<VM name>\updates\<backup ID>` you'll find

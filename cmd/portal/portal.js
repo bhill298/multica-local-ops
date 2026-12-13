@@ -30,7 +30,7 @@ if (location.pathname === "/manage") {
     el("details").append(h, t);
   }
   function status(s) {
-    el("summary").textContent = "VM: " + s.vm + " · Windows boot autostart: " + s.boot + " · Last host check: " + new Date(s.checked).toLocaleString();
+    el("summary").textContent = "VM: " + s.vm + " · Start with Windows: " + s.boot + " · Last host check: " + new Date(s.checked).toLocaleString();
     el("details").replaceChildren();
     if (s.guest) {
       table("Agents", ["Workspace", "Agent", "Runtime", "Status"], (s.guest.agents || []).map(a => [a.workspace, a.name, a.runtime, a.status]));
@@ -44,7 +44,7 @@ if (location.pathname === "/manage") {
     const boot = el("boot");
     boot.hidden = !["enabled","disabled"].includes(s.boot);
     boot.dataset.action = s.boot === "enabled" ? "boot-off" : "boot-on";
-    boot.textContent = s.boot === "enabled" ? "Disable boot autostart" : "Enable boot autostart";
+    boot.textContent = s.boot === "enabled" ? "Disable automatic VM startup" : "Enable automatic VM startup";
   }
   async function request(path, options = {}) {
     const response = await fetch(path, {...options, headers:{...headers, ...options.headers}});
@@ -66,7 +66,17 @@ if (location.pathname === "/manage") {
       do {
         j = await job();
         if (j.running) {
-          el("summary").textContent = "Running: " + j.action + "…";
+          const progress = {
+            status: "Checking VM status",
+            check: "Checking for updates",
+            start: "Starting the VM",
+            stop: "Shutting down the VM",
+            restart: "Restarting the VM",
+            install: "Updating Multica",
+            "boot-on": "Enabling automatic VM startup",
+            "boot-off": "Disabling automatic VM startup"
+          };
+          el("summary").textContent = (progress[j.action] || "Working") + "…";
           await new Promise(resolve => setTimeout(resolve, 1000));
         }
       } while (j.running);
@@ -83,7 +93,7 @@ if (location.pathname === "/manage") {
   }
   document.querySelectorAll("button").forEach(b => b.onclick = () => {
     const a = b.dataset.action;
-    if (["stop","restart","install"].includes(a) && !confirm(b.textContent + "? This can interrupt access to both dashboards.")) return;
+    if (["stop","restart","install"].includes(a) && !confirm(b.textContent + "? Both dashboards may be unavailable until the VM and services are running again.")) return;
     action(a);
   });
   action("status");
