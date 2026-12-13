@@ -5,7 +5,7 @@ From the Windows landing page, choose **Manage installation**, then
 opens directly. If you enabled a management key, pair that browser once.
 [Portal access settings](../hyperv/README.md#windows-management)
 
-The portal checks both queues, pauses the admin workspace and restarts it after a successful update. Use PowerShell to select a specific release, restore a checkpoint or clean up backups.
+The portal checks both queues and stops the admin plane (the admin containers and VM Admin daemon). It restarts them after a successful update. Use PowerShell to select a specific release, restore a checkpoint or clean up backups.
 
 From the repo root, run `./update-vm.ps1` to see the installed commit and the
 latest stable upstream release. This also checks whether GitHub Container
@@ -15,7 +15,7 @@ Registry has published both images. To review an exact release, use
 Finish queued or running jobs in both workspaces. If you added any
 [extra workers](extra-workers.md), exit their shells and stop them before
 the upgrade. Start them afterward to pick up the updated base images. Run
-`./hyperv/Connect-Guest.ps1 -Action AdminStop` to pause the admin plane. Pick a
+`./hyperv/Connect-Guest.ps1 -Action AdminStop` to stop the admin plane. Pick a
 maintenance window when nobody will submit work or edit the project drive.
 Open PowerShell 7 as administrator under the same Windows account you used
 for setup. Run the exact command printed by the plan, for example:
@@ -41,12 +41,12 @@ its database migrations. The final checks open the dashboard, look up the
 existing team by ID, and check the three online runtimes and their CLI access.
 After the upgrade, run `./hyperv/Connect-Guest.ps1 -Action Admin` to update
 the admin plane and re-enable its automatic startup. Do the same after
-restoring an update checkpoint taken while the admin plane was paused.
+restoring an update checkpoint taken while the admin plane was stopped.
 Try a small real task with the providers you rely on after an upgrade.
 
 The portal checks both Windows login pages before and after updating. If a previously working URL stays down, check the error and backup location in the result. **The upgrade may already have applied.** The portal shows a restore command once the checkpoint and export are ready. Review the receipt before restoring.
 
-The command-line updater leaves the admin workspace paused. Check its Windows login page after starting it again.
+The command-line updater leaves the admin plane stopped. After restarting it, check the admin dashboard’s login page from Windows.
 
 **Keep the backup ID printed by the script.** Under
 `%ProgramFiles%\MulticaVM\<VM name>\updates\<backup ID>` you'll find
@@ -103,7 +103,7 @@ PostgreSQL and Ubuntu have their own version settings.
 
 When the target commit or image digests differ, both Plan and Apply read
 source files from the exact target commit on GitHub. The portal runs Plan
-before it pauses the admin workspace. A failed required source read or an unrecognized
+before it stops the admin plane. A failed required source read or an unrecognized
 required name stops the update before staging images or changing services.
 An already-current install skips this check. Restore and Clear work without it.
 
