@@ -4,6 +4,7 @@ param([ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$Name='Multica-Ubuntu',
     [switch]$Elevated,[guid]$RequestId)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+$PSStyle.OutputRendering='PlainText'
 $root=Join-Path $env:ProgramFiles "MulticaVM/$Name"
 $config=Get-Content -LiteralPath "$root/portal/install.json" -Raw | ConvertFrom-Json
 $state=Get-Content -LiteralPath "$root/vm.json" -Raw | ConvertFrom-Json
@@ -33,12 +34,18 @@ if ($Action -eq 'status') {
     return
 }
 if ($Action -eq 'check') {
-    if ((Get-Content "$root/host-status.json" -Raw | ConvertFrom-Json).vm -ne 'Running') {
-        $latest=Invoke-RestMethod 'https://api.github.com/repos/multica-ai/multica/releases/latest'
-        "Latest stable release: $($latest.tag_name). Start the VM to compare its installed version."
-    } else {
-        $plan=Get-Plan
-        if ($plan.available) { "Available: $($plan.tag). Installed commit: $($plan.current)." } else { "Already up to date ($($plan.tag))." }
+    try {
+        if ((Get-Content "$root/host-status.json" -Raw | ConvertFrom-Json).vm -ne 'Running') {
+            $latest=Invoke-RestMethod 'https://api.github.com/repos/multica-ai/multica/releases/latest'
+            "Latest stable release: $($latest.tag_name). Start the VM to compare its installed version."
+        } else {
+            $plan=Get-Plan
+            if ($plan.available) { "Available: $($plan.tag). Installed commit: $($plan.current)." } else { "Already up to date ($($plan.tag))." }
+        }
+    } catch {
+        # Send the reason to the browser without PowerShell's source excerpt.
+        Write-Output ($_.Exception.Message -replace '\x1b\[[0-9;:]*m','')
+        exit 1
     }
     return
 }

@@ -17,6 +17,7 @@ function Compare-DashboardHealth { throw 'Dashboard returned 503' }
 '@
 Set-Content "$portal/update-vm.ps1" @'
 [CmdletBinding()]param([switch]$Plan,[switch]$PassThru,[switch]$Apply,$Version,$Name,$Directory,[ref]$PreparedBackupId)
+if ($Plan -and $failure -eq 'check') { throw "`e[31;1mStar prompt limit 2 (candidate: 3).`e[0m" }
 if ($Plan) { return @{available=$true;tag='v1.0.0'} }
 if ($failure -eq 'staging') { throw 'Staging failed' }
 $PreparedBackupId.Value=$backupId
@@ -30,6 +31,12 @@ function ssh {
 $originalProgramFiles=$env:ProgramFiles
 try {
     $env:ProgramFiles=$Fixture
+    Set-Content "$root/host-status.json" '{"vm":"Running"}'
+    $failure='check'
+    $display=& "$portal/Portal-Action.ps1" -Name $name -Action check
+    if ($LASTEXITCODE -ne 1 -or $display -cne 'Star prompt limit 2 (candidate: 3).') {
+        throw "Expected the plain update error and a failing exit status. Received: $display"
+    }
     foreach ($failure in 'staging','activation','admin','dashboard') {
         $requestId=[guid]::NewGuid()
         try { & "$portal/Portal-Action.ps1" -Name $name -Action install -Elevated -RequestId $requestId } catch {}
