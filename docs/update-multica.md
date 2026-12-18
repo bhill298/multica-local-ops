@@ -115,8 +115,9 @@ A partial rename fails the check. Missing required database columns or
 changes to the terminal status set block an upgrade. An unrecognized queue
 classifier also needs review, since it controls the decision to stop active
 workers. JSON tag options, reordered cases and equivalent literal equality
-lists are tolerated. For the cosmetic prompt checks, an identified field
-rename or changed numeric threshold is reported by name. A moved optional
+lists are tolerated. A changed questionnaire version blocks the upgrade.
+An increase in the GitHub star prompt limit above three only warns that
+the prompt may reappear. A moved optional
 handler or an indirect prompt constant produces a warning to check prompt
 behavior. Old migrations can retain names that the
 current application no longer uses, so searching the migration history for
@@ -162,12 +163,12 @@ These were read-only checks; the running VM was already on v0.11.1.
   stale answers. The existing transaction locks just the owner row.
   [PATCH handler](https://github.com/multica-ai/multica/blob/e1fe10d6694848e35dd1aa00e08cd11d93e545ac/server/internal/handler/onboarding.go#L214)
   · [Upstream update query](https://github.com/multica-ai/multica/blob/e1fe10d6694848e35dd1aa00e08cd11d93e545ac/server/pkg/db/queries/user.sql#L55)
-* **GitHub star prompt.** The claim endpoint counts a showing when it is due
-  (minimum account age three days, thirty days between showings). The starred
-  endpoint records a click through to GitHub. There is no separate “don't
-  ask again” preference in this release. The installer caps the showing
-  count at the suppression threshold and preserves the user's click history.
-  [Star-prompt endpoints](https://github.com/multica-ai/multica/blob/e1fe10d6694848e35dd1aa00e08cd11d93e545ac/server/internal/handler/star_prompt.go)
+* **GitHub star prompt.** v0.13.0 stops asking after two showings. v0.17.0
+  raises that to three and adds a dismissal API. Setup uses the same SQL on
+  both versions to raise the owner's count to three, preserving any higher
+  count and the actual star history. An existing owner with a count of two
+  may see one more prompt after an upgrade and can dismiss it permanently.
+  [v0.17.0 star-prompt handler](https://github.com/multica-ai/multica/blob/1d0a81802feb37dd60091fd7c365a6035c1ed99e/server/internal/handler/star_prompt.go)
 
 ## Live upgrade test, November 20, 2026
 

@@ -28,7 +28,9 @@ func isTerminalTaskStatus(status string) bool {
 $questionnaire=New-Struct questionnaireAnswers @('source','role','use_case','version','source_skipped','role_skipped','use_case_skipped','source_other','role_other','use_case_other')
 @('const questionnaireSchemaVersion = 2') + $questionnaire | Set-Content "$handlers/onboarding.go"
 '    starPromptMaxShowings = 2' | Set-Content "$handlers/star_prompt.go"
-& $check -SourceRoot $Fixture
+& $check -SourceRoot $Fixture -WarningAction Stop
+'    starPromptMaxShowings = 3' | Set-Content "$handlers/star_prompt.go"
+& $check -SourceRoot $Fixture -WarningAction Stop
 
 foreach ($case in @(
     @("$generated/models.go",'json:"status"','json:"state"','agent_task_queue.status'),
@@ -38,8 +40,7 @@ foreach ($case in @(
     @("$handlers/agent_access.go",'"failed"','"errored"','terminal status.failed'),
     @("$handlers/agent_access.go",'"failed"','"failed", "retired"','unreviewed terminal status retired'),
     @("$handlers/onboarding.go",'role_skipped','skip_role','questionnaire.role_skipped'),
-    @("$handlers/onboarding.go",'Version = 2','Version = 3','questionnaire schema version 2'),
-    @("$handlers/star_prompt.go",' = 2',' = 3','star prompt limit 2')
+    @("$handlers/onboarding.go",'Version = 2','Version = 3','questionnaire schema version 2')
 )) {
     $file,$old,$new,$expected=$case
     $original=[IO.File]::ReadAllText($file)
@@ -58,6 +59,9 @@ func isTerminalTaskStatus(s string) bool {
     return s == "cancelled" || s == "completed" || s == "failed"
 }
 '@ | Set-Content "$handlers/agent_access.go"
+'    starPromptMaxShowings = 4' | Set-Content "$handlers/star_prompt.go"
+& $check -SourceRoot $Fixture -WarningVariable advisory -WarningAction SilentlyContinue
+if ("$advisory" -notmatch 'star prompt 4 times'){throw 'A higher display limit should warn without blocking the upgrade.'}
 '    starPromptMaxShowings = defaultShowings' | Set-Content "$handlers/star_prompt.go"
 & $check -SourceRoot $Fixture -WarningVariable advisory -WarningAction SilentlyContinue
 if ("$advisory" -notmatch 'starPromptMaxShowings'){throw 'Unrecognized prompt implementation should produce a named advisory.'}

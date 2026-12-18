@@ -23,15 +23,15 @@ SET onboarding_questionnaire = '{"version":2}'::jsonb || account.answers || miss
 FROM account, missing
 WHERE id = :'owner_id' AND missing.flags IS NOT NULL;
 
--- Older releases do not have the star prompt. v0.11.1 stops offering it
--- after two showings. Leave the user's actual star-click timestamp alone.
+-- Both v0.13.0 (two showings) and v0.17.0 (three) stop at or above
+-- their limit. Preserve higher counters and actual GitHub star history.
 SELECT EXISTS (
     SELECT FROM information_schema.columns WHERE table_schema = 'public'
     AND table_name = 'user' AND column_name = 'star_prompt_shown_count'
 ) AS has_star_prompt
 \gset
 \if :has_star_prompt
-UPDATE public."user" SET star_prompt_shown_count = 2, updated_at = now()
-WHERE id = :'owner_id' AND star_prompt_shown_count < 2 AND star_prompt_starred_at IS NULL;
+UPDATE public."user" SET star_prompt_shown_count = 3, updated_at = now()
+WHERE id = :'owner_id' AND star_prompt_shown_count < 3 AND star_prompt_starred_at IS NULL;
 \endif
 COMMIT;
