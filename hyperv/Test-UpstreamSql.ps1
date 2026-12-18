@@ -69,17 +69,21 @@ if ($answers.Count) {Check-Names 'questionnaire' $answers @(
     'version','source','source_other','source_skipped','role','role_other','role_skipped','use_case','use_case_other','use_case_skipped')
 } else {Write-Warning 'Questionnaire handler layout changed. Verify the optional skip preferences after updating.'}
 
-function Check-PromptConstant([string]$Source,[string]$Name,[string]$Label) {
+function Get-PromptConstant([string]$Source,[string]$Name,[string]$Label) {
     $match=[regex]::Match($Source,"(?m)^[ \t]*(?:const\s+)?$Name(?:[ \t]+\w+)?[ \t]*=[ \t]*(\d+)[ \t]*;?[ \t]*(?://[^\r\n]*)?\r?$")
     if (!$match.Success){Write-Warning "Cannot infer optional $Label from $Name. Verify prompt behavior after updating."}
-    elseif ([int]$match.Groups[1].Value -ne 2){$missing.Add("$Label 2 (candidate: $($match.Groups[1].Value))")}
+    else {return [int]$match.Groups[1].Value}
 }
-Check-PromptConstant $onboarding 'questionnaireSchemaVersion' 'questionnaire schema version'
+$schema=Get-PromptConstant $onboarding 'questionnaireSchemaVersion' 'questionnaire schema version'
+if ($null -ne $schema -and $schema -ne 2){$missing.Add("questionnaire schema version 2 (candidate: $schema)")}
 
 if ('star_prompt_shown_count' -cin $user -or 'star_prompt_starred_at' -cin $user) {
     Check-Names 'user' $user @('star_prompt_shown_count','star_prompt_starred_at')
     $star=Read-Source 'server/internal/handler/star_prompt.go' -Optional
-    Check-PromptConstant $star 'starPromptMaxShowings' 'star prompt limit'
+    $limit=Get-PromptConstant $star 'starPromptMaxShowings' 'star prompt limit'
+    if ($limit -gt 3) {
+        Write-Warning "The candidate can show the GitHub star prompt $limit times. Setup suppresses three showings. The prompt may reappear."
+    }
 } else {
     Write-Warning 'No star-prompt columns in candidate source. The optional star-prompt SQL will skip this feature if the live schema agrees.'
 }

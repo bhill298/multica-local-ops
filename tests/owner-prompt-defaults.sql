@@ -21,7 +21,7 @@ END $$;
 
 ALTER TABLE public."user" ADD star_prompt_shown_count integer NOT NULL DEFAULT 0,
                            ADD star_prompt_starred_at timestamptz;
-UPDATE public."user" SET onboarding_questionnaire =
+UPDATE public."user" SET star_prompt_shown_count = 2, onboarding_questionnaire =
     '{"source":"search","role_other":"custom","use_case":[],"version":2,"extra":7}' WHERE id = 1;
 \ir ../hyperv/owner-prompt-defaults.sql
 CREATE TEMP TABLE after_first AS SELECT * FROM public."user";
@@ -31,7 +31,7 @@ BEGIN
     IF EXISTS (SELECT * FROM public."user" EXCEPT SELECT * FROM after_first) THEN
         RAISE EXCEPTION 'Second run changed account state';
     END IF;
-    IF NOT EXISTS (SELECT FROM public."user" WHERE id = 1 AND star_prompt_shown_count = 2
+    IF NOT EXISTS (SELECT FROM public."user" WHERE id = 1 AND star_prompt_shown_count = 3
                    AND star_prompt_starred_at IS NULL AND onboarding_questionnaire =
                    '{"source":"search","role_other":"custom","use_case":[],"use_case_skipped":true,"version":2,"extra":7}') THEN
         RAISE EXCEPTION 'Existing answer, custom field or prompt state was lost';

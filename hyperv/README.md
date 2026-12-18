@@ -331,8 +331,8 @@ that clears or expires its cookies can ask you to sign in sooner.
 
 Setup marks unanswered role, use-case and referral questions as skipped for
 the daily and admin owners. Existing answers stay in place. On releases with
-the GitHub-star prompt, setup sets its display counter to the v0.11.1 limit
-of two. It leaves the star-click timestamp alone. Both backends set
+the GitHub-star prompt, setup raises the owner's display counter to at least
+three unless the owner already starred the project. Both backends set
 `DO_NOT_TRACK=1` and `ANALYTICS_DISABLED=true`. The web containers ship
 without a Google Analytics measurement ID. [Upstream analytics settings](https://multica.ai/docs/environment-variables#observability-and-analytics)
 
