@@ -1,6 +1,6 @@
 {
-  "version": "v0.13.0",
-  "commit": "35b54a3742bb51bdf5ffa688655367ec98044862",
-  "backend": "ghcr.io/multica-ai/multica-backend@sha256:ff3ce6c2356b4c938f9827a0753df212f36e38c9543dd83d3aabbadc4ee28c9f",
-  "frontend": "ghcr.io/multica-ai/multica-web@sha256:99ad104c2139da15568d071bea2e5807dbcdb7241613704a558f9daad8182af5"
+  "version": "v0.17.0",
+  "commit": "1d0a81802feb37dd60091fd7c365a6035c1ed99e",
+  "backend": "ghcr.io/multica-ai/multica-backend@sha256:a48bf09544fbe67a1fbd9e7a7e1b378c30e8b493dab3502a2ceef894343eecb0",
+  "frontend": "ghcr.io/multica-ai/multica-web@sha256:c98dc3d95ecceaf0fbbdc75686209ff781551c4e0a3081f944aba4d5d91e5da4"
 }
