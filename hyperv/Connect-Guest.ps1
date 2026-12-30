@@ -102,6 +102,9 @@ switch ($Action) {
         $dailyPin=if ($logins.daily.pin) { $logins.daily.pin } else { "run $helper -Action LoginCode" }
         $adminPin=if ($logins.admin.pin) { $logins.admin.pin } else { "run $helper -Action AdminCode" }
         $manage=if ($pc -and $pc.managementAuth -ne 'local') {"Open '$Name Management' in Windows Start once to pair this browser."} else {"Open $homeUrl/manage in Windows."}
+        if ($pc.scheme -eq 'https') {
+            $manage+="`nSet or change the remote management password on Windows: ./hyperv/Set-ManagementPassword.ps1 -Directory '$Directory'"
+        }
         @"
 
 Multica quick start

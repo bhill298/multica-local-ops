@@ -16,7 +16,7 @@ Open [Multica dashboards](http://multica.lan) and choose **Manage installation**
 
 - **Shared PC**. Add `-RequireManagementKey` to require [browser pairing](hyperv/README.md#windows-management). Otherwise any local browser can manage the installation.
 - **HTTPS**. Add `-Https` to serve the Windows portal over HTTPS on port 8443. Set `-WebPort` to change it. See [certificates and reverse proxies](docs/manual-https.md#windows-portal-tls).
-- **Other computers**. The default is HTTP on Windows loopback. [Optional LAN access](hyperv/README.md#optional-lan-access) also uses HTTP. See [manual HTTPS setup](docs/manual-https.md) for a trusted certificate.
+- **Remote management**. Enable [LAN access](hyperv/README.md#optional-lan-access) and HTTPS, then run `./hyperv/Set-ManagementPassword.ps1` on Windows. You can [renew subscriptions and restart the VM](hyperv/README.md#remote-management-password) from your phone over a VPN.
 
 For additional accounts, see [dashboard logins](hyperv/README.md#dashboard-accounts). If you're maintaining the older Windows deployment, skip to [native setup](#earlier-native-windows-installation).
 

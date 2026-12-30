@@ -11,6 +11,102 @@ if (location.pathname === "/manage") {
   }
   if (location.hash) history.replaceState(null, "", "/manage");
   let busy = false;
+  const remote = document.documentElement.hasAttribute("data-remote");
+  const secure = location.protocol === "https:";
+  let expiry, poll, loginID = 0;
+  let signingIn = false;
+  const post = async (path, body) => request(path, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
+  });
+  const protectedButtons = document.querySelectorAll("button[data-action], #boot");
+  function refreshControls() {
+    const unlocked = !!headers["X-Management-Session"];
+    el("unlock").hidden = unlocked || !secure;
+    el("lock").hidden = !unlocked;
+    el("providers").hidden = !unlocked;
+    for (const b of protectedButtons) {
+      const readOnly = ["status","check"].includes(b.dataset.action);
+      b.disabled = busy || (!readOnly && (signingIn || (remote && !unlocked)));
+    }
+  }
+  function endLogin(message) {
+    clearTimeout(poll);
+    loginID++;
+    signingIn = false;
+    el("signInLink").removeAttribute("href");
+    el("signInLink").hidden = true;
+    el("code").value = el("device").textContent = "";
+    el("loginStatus").textContent = message;
+    el("challenge").hidden = el("codeForm").hidden = true;
+    el("providerButtons").hidden = false;
+    refreshControls();
+  }
+  function lock() {
+    clearTimeout(expiry);
+    post("/api/lock", {}).catch(() => {});
+    delete headers["X-Management-Session"];
+    endLogin("");
+    el("notice").textContent = "Management locked.";
+  }
+  el("lock").onclick = lock;
+  el("unlock").onsubmit = async e => {
+    e.preventDefault();
+    const password = el("password").value;
+    el("password").value = "";
+    try {
+      const response = await post("/api/unlock", {password});
+      headers["X-Management-Session"] = (await response.json()).session;
+      clearTimeout(expiry);
+      expiry = setTimeout(lock, 15 * 60 * 1000);
+      el("notice").textContent = "Management unlocked for this tab. Reloading locks it again.";
+      refreshControls();
+    } catch (err) { el("notice").textContent = err.message; }
+  };
+  async function provider(action, name, code) {
+    clearTimeout(poll);
+    const id = ++loginID;
+    signingIn = true;
+    el("providerButtons").hidden = true;
+    el("challenge").hidden = false;
+    if (action === "start") el("loginStatus").textContent = "Getting the sign-in link…";
+    refreshControls();
+    try {
+      const response = await post("/api/provider", {action,provider:name,code});
+      if (id !== loginID) return;
+      if (action === "cancel") return endLogin("Sign-in cancelled.");
+      const data = await response.json();
+      if (id !== loginID) return;
+      if (data.state === "complete") return endLogin("Login saved for both workers. Run a small task to verify access.");
+      if (data.state === "failed") return endLogin("Sign-in failed or timed out. Try again or use Connect-Guest.ps1 on Windows.");
+      if (data.state === "waiting") {
+        el("signInLink").href = data.url;
+        el("signInLink").hidden = false;
+        el("device").textContent = data.code || "";
+        el("codeForm").hidden = !!data.code;
+        el("loginStatus").textContent = data.code ? "Enter this code on the provider page." : "Sign in, then paste the code here.";
+      } else if (data.state === "finishing") {
+        el("signInLink").hidden = el("codeForm").hidden = true;
+        el("loginStatus").textContent = "Waiting for the provider to confirm…";
+      }
+      poll = setTimeout(() => provider("poll"), 1500);
+    } catch (err) {
+      if (id === loginID) {
+        if (action !== "cancel") await post("/api/provider", {action:"cancel"}).catch(() => {});
+        endLogin(err.message);
+      }
+    }
+  }
+  document.querySelectorAll("[data-provider]").forEach(b => b.onclick = () => provider("start", b.dataset.provider));
+  el("codeForm").onsubmit = e => {
+    e.preventDefault();
+    provider("submit", undefined, el("code").value.trim());
+    el("code").value = "";
+  };
+  el("cancelLogin").onclick = () => provider("cancel");
+  el("notice").textContent = !secure ? "Provider sign-in and remote power controls require HTTPS." :
+    remote ? "Unlock to manage VM power, provider logins and updates. Installing an update requires approval at the Windows PC." :
+    "Unlock for provider sign-in and VM power without a Windows approval prompt.";
+  refreshControls();
   function table(title, columns, rows) {
     const h = document.createElement("h2");
     h.textContent = title;
@@ -34,7 +130,10 @@ if (location.pathname === "/manage") {
     el("details").replaceChildren();
     if (s.guest) {
       table("Agents", ["Workspace", "Agent", "Runtime", "Status"], (s.guest.agents || []).map(a => [a.workspace, a.name, a.runtime, a.status]));
-      table("Worker runtimes", ["Workspace", "Runtime", "Provider", "Status"], s.guest.workers.map(w => [w.workspace, w.name || w.provider, w.provider, w.status]));
+      const when = value => value ? new Date(value).toLocaleString() : "—";
+      table("Worker runtimes", ["Workspace", "Provider", "Connection", "Last success", "Last access failure"], s.guest.workers.map(w =>
+        [w.workspace, w.name || w.provider, w.status, when(w.lastSuccess), when(w.lastAuthFailure)]));
+      el("details").append("Recent history covers the last 10 runs per agent. Online means the worker is connected. A successful run confirms model access at that time.");
       table("Containers", ["Container", "Image", "Status"], s.guest.containers.map(c => [c.name, c.image, c.status]));
       if (s.guest.services?.length) {
         table("Ubuntu services", ["Unit", "State", "Substate", "Startup"], s.guest.services.map(u => [u.unit, u.state, u.substate, u.startup]));
@@ -48,14 +147,14 @@ if (location.pathname === "/manage") {
   }
   async function request(path, options = {}) {
     const response = await fetch(path, {...options, headers:{...headers, ...options.headers}});
+    if (response.status === 401 && path !== "/api/lock") lock();
     if (!response.ok) throw Error((await response.text()).trim());
     return response;
   }
   async function action(a) {
     if (busy) return;
     busy = true;
-    const buttons = document.querySelectorAll("button");
-    buttons.forEach(b => b.disabled = true);
+    refreshControls();
     try {
       const job = async () => (await request("/api/job")).json();
       let j = await job();
@@ -76,7 +175,7 @@ if (location.pathname === "/manage") {
             "boot-on": "Enabling VM startup at boot",
             "boot-off": "Disabling VM startup at boot"
           };
-          el("summary").textContent = (progress[j.action] || "Working") + "…";
+          el("summary").textContent = j.progress || (progress[j.action] || "Working") + "…";
           await new Promise(resolve => setTimeout(resolve, 1000));
         }
       } while (j.running);
@@ -89,11 +188,12 @@ if (location.pathname === "/manage") {
     } catch (error) {
       el("summary").textContent = error.message;
       if (keyRequired && el("controls").hidden) el("result").textContent = "On Windows run ./hyperv/Connect-Guest.ps1 -Action Manage from the installer checkout.";
-    } finally { busy = false; buttons.forEach(b => b.disabled = false); }
+    } finally { busy = false; refreshControls(); }
   }
-  document.querySelectorAll("button").forEach(b => b.onclick = () => {
+  protectedButtons.forEach(b => b.onclick = () => {
     const a = b.dataset.action;
-    if (["stop","restart","install"].includes(a) && !confirm(b.textContent + "? Both dashboards may be unavailable until the VM and services are running again.")) return;
+    if (a === "install" && !confirm("Install the update? Someone must approve it on the Windows PC. Both dashboards will briefly go offline.")) return;
+    if (["stop","restart"].includes(a) && !confirm(b.textContent + "? Both dashboards may be unavailable until the VM and services are running again.")) return;
     action(a);
   });
   action("status");

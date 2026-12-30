@@ -106,6 +106,15 @@ $arg+=" -Scheme $scheme"
 if ($trustedLeaf){$arg+=" -TrustedLeaf $trustedLeaf"}
 $p=Start-Process $pwsh -Verb RunAs -WindowStyle Hidden -ArgumentList $arg -Wait -PassThru
 if ($p.ExitCode) {throw 'Host setup failed. Check the VM identity, hosts file and any LAN firewall policy.'}
+if ($Https -and (Get-Content "$root/host-status.json" -Raw | ConvertFrom-Json).vm -eq 'Running') {
+    $state=Get-Content "$root/vm.json" -Raw | ConvertFrom-Json
+    $sshOptions=@('-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','ConnectTimeout=5',
+        '-o','StrictHostKeyChecking=yes','-o',"HostKeyAlias=$Name",'-o',"UserKnownHostsFile=$profileDir/known_hosts",
+        '-i',"$profileDir/keys/operator","multicaops@$($state.address)")
+    try {
+        Get-Content -Raw "$PSScriptRoot/portal-login.py" | ssh @sshOptions 'sudo -n tee /opt/multica-local/hyperv/portal-login.py >/dev/null'
+    } catch {Write-Warning 'Could not sync the provider sign-in helper. Rerun Install-Portal.ps1 once Ubuntu is ready.'}
+}
 $task="$Name management portal"
 if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
     Stop-ScheduledTask -TaskName $task

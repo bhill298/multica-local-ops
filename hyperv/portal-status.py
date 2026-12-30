@@ -5,7 +5,7 @@ import sys
 
 
 def output(*args):
-    return subprocess.check_output(args, text=True, timeout=12).strip()
+    return subprocess.check_output(args, text=True, timeout=12, stderr=subprocess.PIPE).strip()
 
 
 admin_cli = ["runuser", "-u", "multica-vm-admin", "--", "env",
@@ -40,15 +40,34 @@ for workspace, project, cli in projects:
         rows = json.loads(output(*cli, "runtime", "list", "--output", "json"))
         for item in rows:
             name = item.get("custom_name") or item.get("name") or item["provider"]
-            runtimes[item["id"]] = name
-            result["workers"].append(dict(workspace=workspace, name=name, provider=item["provider"], status=item["status"]))
+            worker = dict(workspace=workspace, name=name, provider=item["provider"], status=item["status"])
+            runtimes[item["id"]] = worker
+            result["workers"].append(worker)
     except (subprocess.SubprocessError, ValueError, KeyError):
         result["errors"].append(f"{workspace} runtime registration is unavailable.")
     try:
         for agent in json.loads(output(*cli, "agent", "list", "--output", "json")):
             if not agent.get("archived_at"):
+                worker = runtimes.get(agent.get("runtime_id"))
                 result["agents"].append(dict(workspace=workspace, name=agent["name"], status=agent["status"],
-                                             runtime=runtimes.get(agent.get("runtime_id"), "Unresolved")))
+                                             runtime=worker["name"] if worker else "Unresolved"))
+                if not worker:
+                    continue
+                try:
+                    runs = json.loads(output(*cli, "agent", "tasks", agent["id"], "--limit", "10", "--output", "json"))
+                except (subprocess.SubprocessError, ValueError):
+                    result["errors"].append(f"Run history unavailable for {agent['name']}.")
+                    continue
+                for run in runs:
+                    if run.get("runtime_id") != agent["runtime_id"] or not run.get("completed_at"):
+                        continue
+                    if run.get("status") == "completed":
+                        field = "lastSuccess"
+                    elif run.get("failure_reason") == "agent_error.provider_auth_or_access":
+                        field = "lastAuthFailure"
+                    else:
+                        continue
+                    worker[field] = max(worker.get(field, ""), run["completed_at"])
     except (subprocess.SubprocessError, ValueError, KeyError):
         result["errors"].append(f"{workspace} agent list is unavailable.")
 if sys.argv[1:] != ["idle"]:

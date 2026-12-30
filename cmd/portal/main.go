@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/subtle"
@@ -39,16 +40,19 @@ type config struct {
 	Home, Daily, Admin, Port                    int
 }
 type job struct {
-	Action  string `json:"action"`
-	Running bool   `json:"running"`
-	OK      bool   `json:"ok"`
-	Message string `json:"message"`
+	Action   string `json:"action"`
+	Running  bool   `json:"running"`
+	OK       bool   `json:"ok"`
+	Message  string `json:"message"`
+	Progress string `json:"progress,omitempty"`
 }
 type portal struct {
-	cfg  config
-	key  string
-	mu   sync.Mutex
-	last job
+	access managementAccess
+	login  *providerLogin
+	cfg    config
+	key    string
+	mu     sync.Mutex
+	last   job
 }
 
 func (p *portal) authority(h string) string {
@@ -61,7 +65,7 @@ func send(w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(value)
 }
-func (p *portal) run(ctx context.Context, action string) ([]byte, error) {
+func (p *portal) run(ctx context.Context, action string, remotePower bool) ([]byte, error) {
 	pwsh := p.cfg.PowerShell
 	if _, err := os.Stat(pwsh); errors.Is(err, os.ErrNotExist) {
 		pwsh, err = exec.LookPath("pwsh.exe")
@@ -71,6 +75,30 @@ func (p *portal) run(ctx context.Context, action string) ([]byte, error) {
 	}
 	cmd := exec.CommandContext(ctx, pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", p.cfg.Script, "-Name", p.cfg.Name, "-Action", action)
 	hide(cmd)
+	if remotePower {
+		cmd.Args = append(cmd.Args, "-RemotePower")
+		var output bytes.Buffer
+		cmd.Stderr = &output
+		stdout, err := cmd.StdoutPipe()
+		if err != nil {
+			return nil, err
+		}
+		if err = cmd.Start(); err != nil {
+			return nil, err
+		}
+		scanner := bufio.NewScanner(stdout)
+		var last string
+		for scanner.Scan() {
+			last = scanner.Text()
+			p.mu.Lock()
+			p.last.Progress = last
+			p.mu.Unlock()
+		}
+		if err = cmd.Wait(); err != nil {
+			return output.Bytes(), err
+		}
+		return []byte(last), scanner.Err()
+	}
 	return cmd.CombinedOutput()
 }
 func proxy(target, public string) *httputil.ReverseProxy {
@@ -117,7 +145,7 @@ func (p *portal) namedRoutes(local bool) http.Handler {
 		daily, admin = "user."+home, "admin."+home
 	}
 	home, daily, admin = p.authority(home), p.authority(daily), p.authority(admin)
-	previous := p.routes(home, daily, admin, false)
+	previous := p.routes(home, daily, admin, local)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch strings.ToLower(r.Host) {
 		case home, daily, admin:
@@ -132,6 +160,9 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 	html := page
 	if p.key != "" {
 		html = bytes.Replace(page, []byte("<html "), []byte("<html data-key-required "), 1)
+	}
+	if !local {
+		html = bytes.Replace(html, []byte("<html "), []byte("<html data-remote "), 1)
 	}
 	scheme := "http://"
 	if p.cfg.CertificateFile != "" {
@@ -199,17 +230,44 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			http.Error(w, "Open the operator management shortcut to pair this browser.", 403)
 			return
 		}
+		if r.Method == "POST" && (r.Header.Get("Origin") != scheme+home || r.Header.Get("Content-Type") != "application/json") {
+			http.Error(w, "Invalid origin or content type", 403)
+			return
+		}
+		unlocked := r.TLS != nil && p.access.valid(r.Header.Get("X-Management-Session"))
 		switch {
+		case r.Method == "POST" && r.URL.Path == "/api/unlock":
+			if r.TLS == nil {
+				http.Error(w, "Use HTTPS to unlock management.", 403)
+				return
+			}
+			p.access.unlock(w, r)
+		case r.Method == "POST" && r.URL.Path == "/api/lock":
+			token := r.Header.Get("X-Management-Session")
+			p.access.lock(token)
+			p.mu.Lock()
+			if p.login != nil && p.login.owner == token {
+				p.login.cancel()
+				p.login = nil
+			}
+			p.mu.Unlock()
+			w.WriteHeader(204)
+		case r.Method == "POST" && r.URL.Path == "/api/provider":
+			if !unlocked {
+				http.Error(w, "Unlock management first.", 401)
+				return
+			}
+			p.loginRequest(w, r)
 		case r.Method == "GET" && r.URL.Path == "/api/job":
 			p.mu.Lock()
 			j := p.last
 			p.mu.Unlock()
+			if !local && !unlocked && j.Action != "status" && j.Action != "check" {
+				j.Message = ""
+				j.Progress = ""
+			}
 			send(w, j)
 		case r.Method == "POST" && r.URL.Path == "/api/action":
-			if r.Header.Get("Origin") != scheme+home || r.Header.Get("Content-Type") != "application/json" {
-				http.Error(w, "Invalid origin or content type", 403)
-				return
-			}
 			var body struct{ Action string }
 			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&body) != nil {
 				http.Error(w, "Invalid action", 400)
@@ -221,8 +279,14 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 				http.Error(w, "Unknown action", 400)
 				return
 			}
+			sensitive := body.Action != "status" && body.Action != "check"
+			if !local && sensitive && !unlocked {
+				http.Error(w, "Unlock management first.", 401)
+				return
+			}
+			useTask := sensitive && unlocked && body.Action != "install"
 			p.mu.Lock()
-			if p.last.Running {
+			if p.last.Running || (sensitive && p.login != nil && p.login.State != "failed" && p.login.State != "complete") {
 				p.mu.Unlock()
 				http.Error(w, "An operation is running.", 409)
 				return
@@ -232,7 +296,7 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			go func(a string) {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
 				defer cancel()
-				b, e := p.run(ctx, a)
+				b, e := p.run(ctx, a, useTask)
 				msg := strings.TrimSpace(string(b))
 				if e != nil && msg == "" {
 					msg = e.Error()
@@ -302,6 +366,7 @@ func main() {
 		log.Fatal(e)
 	}
 	p := portal{cfg: c, key: key}
+	p.access.path = filepath.Join(filepath.Dir(os.Args[1]), "management-password.json")
 	handler := p.handler()
 	var tlsConfig *tls.Config
 	if c.CertificateFile != "" || c.KeyFile != "" {

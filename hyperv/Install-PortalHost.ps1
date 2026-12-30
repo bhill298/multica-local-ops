@@ -28,4 +28,21 @@ if ($lan) {
 Copy-Item "$PSScriptRoot/Portal-Action.ps1","$PSScriptRoot/Dashboard-Health.ps1","$PSScriptRoot/portal-status.py","$PSScriptRoot/Portal-Hosts.ps1","$PSScriptRoot/../update-vm.ps1" $dir -Force
 Copy-Item "$PSScriptRoot/update-release.py","$PSScriptRoot/Test-UpstreamSql.ps1" "$dir/hyperv/" -Force
 Copy-Item "$PSScriptRoot/Sync-GuestAddress.ps1" $root -Force
+Copy-Item "$PSScriptRoot/Portal-Power.ps1" $dir -Force
+$scheduler=New-Object -ComObject Schedule.Service
+$scheduler.Connect()
+$folder=$scheduler.GetFolder('\')
+$operator=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+foreach ($verb in 'start','stop','restart','boot-on','boot-off') {
+    $taskName="$Name portal $verb"
+    if ($Scheme -ne 'https') {
+        Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
+        continue
+    }
+    $argsText='-NoProfile -NonInteractive -WindowStyle Hidden -File "{0}" -VMId {1} -Action {2}' -f "$dir/Portal-Power.ps1",$vm.Id,$verb
+    $action=New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $argsText
+    $settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    Register-ScheduledTask -TaskName $taskName -Action $action -User SYSTEM -RunLevel Highest -Settings $settings -Force | Out-Null
+    $folder.GetTask($taskName).SetSecurityDescriptor("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$operator)",0)
+}
 & "$root/Sync-GuestAddress.ps1" -VMId $vm.Id

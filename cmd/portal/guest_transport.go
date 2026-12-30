@@ -15,6 +15,31 @@ import (
 	"time"
 )
 
+func (p *portal) guestSSH(ctx context.Context, options []string, command ...string) (*exec.Cmd, error) {
+	var state struct{ Address string }
+	b, err := os.ReadFile(filepath.Join(os.Getenv("ProgramFiles"), "MulticaVM", p.cfg.Name, "vm.json"))
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &state); err != nil {
+		return nil, err
+	}
+	if _, err := netip.ParseAddr(state.Address); err != nil {
+		return nil, errors.New("invalid guest address")
+	}
+	dir := filepath.Dir(p.cfg.Directory)
+	args := []string{
+		"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "IdentitiesOnly=yes",
+		"-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlias=" + p.cfg.Name,
+		"-o", fmt.Sprintf("UserKnownHostsFile=\"%s\"", filepath.ToSlash(filepath.Join(dir, "known_hosts"))), "-i", filepath.Join(dir, "keys", "operator"),
+	}
+	args = append(args, options...)
+	args = append(args, "multicaops@"+state.Address)
+	cmd := exec.CommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "OpenSSH", "ssh.exe"), append(args, command...)...)
+	hide(cmd)
+	return cmd, nil
+}
+
 // TLS installations use SSH stdio forwarding so neither dashboard needs a
 // plaintext listening port on Windows. The HTTP transport reuses connections.
 func (p *portal) guestTransport(port int) *http.Transport {
@@ -22,24 +47,10 @@ func (p *portal) guestTransport(port int) *http.Transport {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var state struct{ Address string }
-		b, err := os.ReadFile(filepath.Join(os.Getenv("ProgramFiles"), "MulticaVM", p.cfg.Name, "vm.json"))
+		cmd, err := p.guestSSH(context.Background(), []string{"-W", fmt.Sprintf("127.0.0.1:%d", port)})
 		if err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(b, &state); err != nil {
-			return nil, err
-		}
-		if _, err := netip.ParseAddr(state.Address); err != nil {
-			return nil, errors.New("invalid guest address")
-		}
-		dir := filepath.Dir(p.cfg.Directory)
-		cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "OpenSSH", "ssh.exe"),
-			"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "IdentitiesOnly=yes",
-			"-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlias="+p.cfg.Name,
-			"-o", fmt.Sprintf("UserKnownHostsFile=\"%s\"", filepath.ToSlash(filepath.Join(dir, "known_hosts"))), "-i", filepath.Join(dir, "keys", "operator"),
-			"-W", fmt.Sprintf("127.0.0.1:%d", port), "multicaops@"+state.Address)
-		hide(cmd)
 		in, err := cmd.StdinPipe()
 		if err != nil {
 			return nil, err

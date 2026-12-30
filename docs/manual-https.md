@@ -256,6 +256,11 @@ reachable from the allowed LAN subnet.
 
 ## 7. Reach the same HTTPS site over WireGuard
 
+To renew a subscription or restart Ubuntu while away, set the
+[remote management password](../hyperv/README.md#remote-management-password)
+on Windows before leaving. Both HTTPS connections are required. If the Pi
+uses an HTTP upstream, status still works but remote controls stay locked.
+
 Get HTTPS working on Wi-Fi first. A remote client can then use the same
 bookmarks and certificate. In this example the router runs WireGuard, the
 VPN subnet is `10.77.0.0/24`, its gateway is `10.77.0.1`, and the Pi is

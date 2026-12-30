@@ -3,6 +3,8 @@
 *.key
 *.pfx
 *.p12
+management-password.json
+management-password.json.*.tmp
 config.json
 logs/
 .env

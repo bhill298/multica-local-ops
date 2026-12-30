@@ -129,14 +129,13 @@ browser cookies, so sign in once on each new dashboard.
 The Windows firewall rule allows the portal executable on the selected
 address, interface and TCP port for the Private profile. The portal also
 checks the connecting peer against the IPv4 subnet recorded at setup.
-The two SSH forwards stay on loopback. Management and both dashboards keep
-their existing access settings. With the defaults, anyone admitted from
-that subnet can use the public PIN for the Ubuntu admin and can request
-Windows power or update operations. Actions requiring Windows elevation
-still need approval on the PC. If pairing is enabled, the LAN browser
+Both workspaces use their own Multica sign-in. Anyone admitted from that
+subnet who knows the default admin PIN can use the full Ubuntu admin agent.
+The [remote management password](#remote-management-password) protects
+portal actions separately. If pairing is enabled, the LAN browser
 needs its own pairing at `/manage#<operator-key>` on the LAN origin.
 
-LAN mode uses plain HTTP. Someone able to intercept that connection can
+The default LAN listener uses plain HTTP. Someone able to intercept that connection can
 read or modify requests, including sign-in codes and session cookies.
 For an HTTPS-only Windows listener on port 8443, use `-Https` during setup.
 See [Windows portal TLS](../docs/manual-https.md#windows-portal-tls) for custom
@@ -188,6 +187,52 @@ address bar. You can then use the plain bookmark. Switching back to direct
 access clears the key and removes the pairing file and owned Start shortcut.
 Enabling pairing again generates a new key.
 
+### Remote management password
+
+On the Windows PC, run the following from the checkout in PowerShell 7.
+For an older installation, run `./hyperv/Install-Portal.ps1 -Https` first
+with Ubuntu running. Approve the Windows prompt to install the power tasks
+and sync the guest sign-in helper. On a fresh install, use
+`./install.ps1 -HyperV -Https` with your usual `-LanAddress`.
+
+```powershell
+./hyperv/Set-ManagementPassword.ps1
+```
+
+Enter the same password twice (12–1024 characters). Rerun the command to
+change it or add `-Disable` to lock remote controls. For a second installation,
+pass the same `-Directory` you used during setup. Changes take effect without
+restarting the portal. The operator profile stores a salt and PBKDF2-SHA256
+verifier in `portal/management-password.json`.
+
+On your phone, open **Manage installation** over HTTPS. Enter the password
+and choose **Unlock for 15 minutes**. A new unlock replaces the previous
+session. Reloading clears the tab's session. Choose **Lock management**
+to revoke it immediately. Five incorrect attempts pause sign-in for one
+minute. If a Pi proxies the portal, use the [HTTPS upstream](../docs/manual-https.md#windows-portal-tls)
+and forward the `X-Management-Session` header (nginx does this by default).
+
+* **Provider sign-in** replaces the provider login for both the daily
+  container and the admin profile. Finish active runs first. Open the
+  provider link in a new tab. For Codex, enter the displayed device code
+  there. For Claude or Agy, paste the returned authorization code into
+  the management page. Keep the original tab open until it confirms the
+  copy. If a CLI changes its prompt, use the [Windows sign-in commands](#sign-in-or-renew-a-provider-from-windows).
+* **VM power and boot settings** use five on-demand Windows tasks. Each
+  task has a fixed operation and VM ID. Setup grants the installing Windows
+  account permission to run those tasks without another elevation prompt.
+  Restart checks both queues, shuts down Ubuntu, starts it, waits for an
+  address and checks both dashboard login pages. The page shows the current step.
+* **Install latest stable release** requires someone at the PC to approve
+  Windows elevation. Status and update checks work while locked, subject to
+  any browser pairing requirement. Local power controls still use Windows
+  elevation when the portal is locked.
+
+The password covers the Windows management API. The workspace PINs, agent
+API keys and browser pairing key are separate. To rotate a provider API key,
+open **Agents → select the agent → Settings → Environment** in its workspace.
+See [other model endpoints and API keys](#other-model-endpoints-and-api-keys).
+
 The management page shows Hyper-V power state, boot autostart, individual
 worker registrations and running or stopped Multica containers with their
 images. All nine default containers run in Ubuntu. The Ubuntu services
@@ -196,7 +241,10 @@ systemd. Check its runtime registration as well to see whether Multica
 can dispatch work to it. The host refresh task samples power state at two-minute intervals.
 Portal power actions also refresh it immediately. While the page is open it
 refreshes guest data every minute. An offline runtime for a previously used
-admin provider can remain in Multica's runtime history.
+admin provider can remain in Multica's runtime history. **Online** means the
+daemon is connected. Check **Last success** and **Last access failure** for
+evidence from the last ten runs per agent. A failure remains in history
+after sign-in. Run a small task to verify the renewed account.
 
 Shut down and Restart check both queues for unfinished work, then ask Hyper-V
 for a graceful guest shutdown. Docker stops with Ubuntu. The Windows portal

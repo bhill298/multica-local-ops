@@ -1,7 +1,7 @@
 #Requires -Version 7.3
 param([ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$Name='Multica-Ubuntu',
     [Parameter(Mandatory)][ValidateSet('status','check','start','stop','restart','install','boot-on','boot-off')][string]$Action,
-    [switch]$Elevated,[guid]$RequestId)
+    [switch]$Elevated,[guid]$RequestId,[switch]$RemotePower)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $PSStyle.OutputRendering='PlainText'
@@ -45,6 +45,48 @@ if ($Action -eq 'check') {
     } catch {
         # Send the reason to the browser without PowerShell's source excerpt.
         Write-Output ($_.Exception.Message -replace '\x1b\[[0-9;:]*m','')
+        exit 1
+    }
+    return
+}
+if ($RemotePower) {
+    try {
+        if ($Action -notin 'start','stop','restart','boot-on','boot-off') {throw 'Unsupported VM operation.'}
+        if ($Action -in 'stop','restart' -and (Get-Content "$root/host-status.json" -Raw | ConvertFrom-Json).vm -ne 'Off') {
+            Write-Output 'Checking both workspaces for unfinished jobs.'
+            Get-GuestReport -Idle
+        }
+        $file="$root/portal/power-$Action.json"
+        $prior=if (Test-Path $file){(Get-Content $file -Raw | ConvertFrom-Json).id}
+        $scheduler=New-Object -ComObject Schedule.Service
+        $scheduler.Connect()
+        $task=$scheduler.GetFolder('\').GetTask("$Name portal $Action")
+        $null=$task.Run($null)
+        $deadline=[datetime]::UtcNow.AddSeconds(25)
+        $last=''
+        do {
+            Start-Sleep -Milliseconds 500
+            if (!(Test-Path $file)){continue}
+            $step=Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+            if ($step.id -eq $prior){continue}
+            if ($step.state -eq 'failed'){throw $step.detail}
+            if ($step.state -eq 'complete'){break}
+            if ($last -ne $step.detail) {
+                $last=$step.detail
+                Write-Output $last
+                $deadline=[datetime]::UtcNow.AddMinutes(12)
+            }
+        } while ([datetime]::UtcNow -lt $deadline)
+        if (!$step -or $step.id -eq $prior -or $step.state -ne 'complete') {throw "Timed out waiting for the $Action task. Refresh status before retrying. $last"}
+        if ($Action -in 'start','restart') {
+            Write-Output 'Checking both dashboard login pages.'
+            . "$PSScriptRoot/Dashboard-Health.ps1"
+            $failed=@(Get-DashboardHealth $config -RetrySeconds 75 | Where-Object { !$_.Healthy })
+            if ($failed) {throw "VM started. Dashboard unavailable: $($failed.Url -join ', ')"}
+        }
+        Write-Output $step.detail
+    } catch {
+        [Console]::Error.WriteLine($_.Exception.Message)
         exit 1
     }
     return
