@@ -35,6 +35,8 @@ if (location.pathname === "/manage") {
     signingIn = false;
     el("signInLink").removeAttribute("href");
     el("signInLink").hidden = true;
+    el("copyCode").hidden = true;
+    el("copyCode").textContent = "Copy code";
     el("code").value = el("device").textContent = "";
     el("loginStatus").textContent = message;
     el("challenge").hidden = el("codeForm").hidden = true;
@@ -49,6 +51,18 @@ if (location.pathname === "/manage") {
     el("notice").textContent = "Management locked.";
   }
   el("lock").onclick = lock;
+  el("copyCode").onclick = async () => {
+    const code = el("device").textContent;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      if (el("device").textContent === code) el("copyCode").textContent = "Copied";
+    } catch {
+      if (el("device").textContent !== code) return;
+      window.getSelection().selectAllChildren(el("device"));
+      el("loginStatus").textContent = "Use your browser’s Copy command to copy the selected code.";
+    }
+  };
   el("unlock").onsubmit = async e => {
     e.preventDefault();
     const password = el("password").value;
@@ -78,10 +92,12 @@ if (location.pathname === "/manage") {
       if (id !== loginID) return;
       if (data.state === "complete") return endLogin("Login saved for both workers. Run a small task to verify access.");
       if (data.state === "failed") return endLogin("Sign-in failed or timed out. Try again or use Connect-Guest.ps1 on Windows.");
-      if (data.state === "waiting") {
+      // Replacing the same text node on every poll clears the user's selection.
+      if (data.state === "waiting" && el("signInLink").hidden) {
         el("signInLink").href = data.url;
         el("signInLink").hidden = false;
         el("device").textContent = data.code || "";
+        el("copyCode").hidden = !data.code;
         el("codeForm").hidden = !!data.code;
         el("loginStatus").textContent = data.code ? "Enter this code on the provider page." : "Sign in, then paste the code here.";
       } else if (data.state === "finishing") {

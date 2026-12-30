@@ -5,7 +5,7 @@
 <style>
 :root{font-family:"Segoe UI",system-ui,sans-serif;color:#18352b;background:#f7f8f4;color-scheme:light}*{box-sizing:border-box}body{margin:0}main{max-width:58rem;margin:8vh auto;padding:0 1.5rem}h1{font-size:clamp(2.3rem,6vw,3.8rem);letter-spacing:-.055em;margin:.3em 0}h2{font-size:1.28rem;margin:1.5em 0 .65em}a{color:#125c43}nav{display:flex;gap:1rem;flex-wrap:wrap;margin:2rem 0}nav a,button{background:white;border:1px solid #a6b6ab;border-radius:.4rem;padding:.65rem 1rem;color:#174935;text-decoration:none;font:inherit}nav a:hover,button:hover{background:#e5efe7}button{cursor:pointer}button:disabled{opacity:.55;cursor:wait}p{line-height:1.55}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5}section{border-top:1px solid #bac8bd;padding:.8rem 0}.actions{display:flex;gap:.55rem;flex-wrap:wrap}td,th{padding:.4em .8em .4em 0;text-align:left;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}tr+tr{border-top:1px solid #dbe2da}
 .actions{align-items:center}.actions[hidden]{display:none}input{font:inherit;padding:.65rem;border:1px solid #879a8c;border-radius:.4rem;max-width:100%}
-#access{margin-bottom:1rem}#challenge{padding:1rem;background:#e5efe7;overflow-wrap:anywhere}#device{font: bold 1.25rem monospace}
+#access{margin-bottom:1rem}#controls>.actions{padding-bottom:.8rem}#challenge{padding:1rem;background:#e5efe7;overflow-wrap:anywhere}#device{font: bold 1.25rem monospace;user-select:all}
 #details{overflow-x:auto}#details table{min-width:32rem}#summary{position:sticky;top:0;background:#f7f8f4;padding:.5rem 0}
 </style></head><body><main>
 <h1>Multica dashboards</h1>
@@ -27,7 +27,7 @@
 <div id="providerButtons" class="actions"><button data-provider="codex">Sign in to Codex</button><button data-provider="claude">Sign in to Claude</button><button data-provider="agy">Sign in to Agy</button></div>
 <p id="loginStatus" role="status"></p>
 <div id="challenge" hidden>
-<p><a id="signInLink" target="_blank" rel="noopener noreferrer" hidden>Open provider sign-in</a> <strong id="device"></strong></p>
+<p class="actions"><a id="signInLink" target="_blank" rel="noopener noreferrer" hidden>Open provider sign-in</a><strong id="device"></strong><button id="copyCode" hidden>Copy code</button></p>
 <form class="actions" id="codeForm" method="post" hidden><label for="code">Authorization code</label><input id="code" autocomplete="off" maxlength="2048" required><button>Submit code</button></form>
 <button id="cancelLogin">Cancel sign-in</button></div>
 <p>To change an API key, open the agent in its workspace and choose Settings → Environment. Use Custom Args for provider options.</p></section>
