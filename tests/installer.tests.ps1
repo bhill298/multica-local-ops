@@ -166,11 +166,11 @@ Write-Output $Provider
     $checks++
     Copy-Item "$repo/install.ps1" $temporary
     @'
-param([string]$AdminProvider,[string]$AdminModel,[switch]$SkipProviderLogin)
-"$AdminProvider/$AdminModel/$SkipProviderLogin"
+param([string]$AdminProvider,[string]$AdminModel,[switch]$SkipProviderLogin,[switch]$Https,[switch]$SetManagementPassword)
+"$AdminProvider/$AdminModel/$SkipProviderLogin/$Https/$SetManagementPassword"
 '@ | Set-Content "$temporary/install-vm.ps1"
-    $forwarded=& "$temporary/install.ps1" -HyperV -AdminProvider agy -AdminModel gemini-3.8-flash-low -SkipProviderLogin
-    Assert ($forwarded -eq 'agy/gemini-3.8-flash-low/True') 'Hyper-V admin selection was not forwarded'
+    $forwarded=& "$temporary/install.ps1" -HyperV -AdminProvider agy -AdminModel gemini-3.8-flash-low -SkipProviderLogin -Https -SetManagementPassword
+    Assert ($forwarded -eq 'agy/gemini-3.8-flash-low/True/True/True') 'Hyper-V admin or management options were not forwarded'
     $checks++
     Write-Host "$checks installer test groups passed."
 }finally{

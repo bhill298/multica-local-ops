@@ -41,6 +41,11 @@ func validChallenge(provider, link string) bool {
 }
 
 // The shared status feed never carries device codes, links or CLI output.
+// Caller holds p.mu.
+func (p *portal) loginActive() bool {
+	return p.login != nil && p.login.State != "failed" && p.login.State != "complete"
+}
+
 func (p *portal) loginRequest(w http.ResponseWriter, r *http.Request) {
 	var body struct{ Action, Provider, Code string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil {
@@ -62,7 +67,7 @@ func (p *portal) loginRequest(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Unknown provider.", 400)
 			return
 		}
-		if current != nil || (p.last.Running && p.last.Action != "status" && p.last.Action != "check") {
+		if current != nil || p.provisioning || (p.last.Running && p.last.Action != "status" && p.last.Action != "check") {
 			http.Error(w, "Finish the current operation first.", 409)
 			return
 		}

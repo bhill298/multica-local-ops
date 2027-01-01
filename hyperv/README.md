@@ -193,7 +193,10 @@ On the Windows PC, run the following from the checkout in PowerShell 7.
 For an older installation, run `./hyperv/Install-Portal.ps1 -Https` first
 with Ubuntu running. Approve the Windows prompt to install the power tasks
 and sync the guest sign-in helper. On a fresh install, use
-`./install.ps1 -HyperV -Https` with your usual `-LanAddress`.
+`./install.ps1 -HyperV -Https -SetManagementPassword` with your usual
+`-LanAddress` to set the password during installation. Add `-SkipProviderLogin`
+to defer subscription sign-ins. On an existing HTTPS installation, set or
+change the password with the following command.
 
 ```powershell
 ./hyperv/Set-ManagementPassword.ps1
@@ -218,6 +221,9 @@ and forward the `X-Management-Session` header (nginx does this by default).
   there. For Claude or Agy, paste the returned authorization code into
   the management page. Keep the original tab open until it confirms the
   copy. If a CLI changes its prompt, use the [Windows sign-in commands](#sign-in-or-renew-a-provider-from-windows).
+* **Add a daily agent with an API key** creates a private Claude Platform
+  or OpenRouter agent. The [browser setup guide](../docs/extra-workers.md#add-an-api-agent-from-the-browser)
+  explains how to start the dedicated OpenRouter container and where the keys live.
 * **VM power and boot settings** use five on-demand Windows tasks. Each
   task has a fixed operation and VM ID. Setup grants the installing Windows
   account permission to run those tasks without another elevation prompt.

@@ -7,7 +7,67 @@ login or executable. It gets its own Docker container, volume and Multica
 daemon in Ubuntu. Stock Multica handles enrollment, agents, keys and custom
 runtime profiles. The installer creates no extra workers by default.
 
-## Create and enroll
+## Add an API agent from the browser
+
+For a fresh install with no subscription prompts, run
+`./install.ps1 -HyperV -Https -SetManagementPassword -SkipProviderLogin`.
+Set the management password when prompted. For an older deployment, see
+[remote management setup](../hyperv/README.md#remote-management-password).
+
+Open **Manage installation** over HTTPS and unlock it. The controls create
+private agents in **Daily workspace**. They leave VM administration and
+existing subscription logins alone. Use a limited key. Multica stores
+agent environment variables in plaintext in its database and backups.
+
+### Claude Platform credits
+
+1. Under **Add a daily agent with an API key**, choose **Claude Platform**.
+2. Enter a unique name, a model ID such as `claude-haiku-4-5` and a Claude
+   Console API key starting with `sk-ant-`. Choose **Create private agent**.
+3. Open **Daily workspace → Agents** to edit the instructions or run a task.
+   Runs use API credits. Creation makes no model call and cannot confirm billing.
+
+The agent uses Claude Code in the existing Claude container with
+`ANTHROPIC_API_KEY` and `CLAUDE_CONFIG_DIR=/home/worker/.claude-console`.
+It shares the container's filesystem with subscription agents. The portal's
+**Sign in to Claude** button is for subscriptions. The separate Anthropic
+`ant auth login` flow isn't part of this setup.
+
+### OpenRouter
+
+1. Under **OpenRouter worker**, choose **Create or start worker**. The portal
+   creates a separate container, home and daily Multica daemon named
+   `extra-openrouter`. If you just signed in to the daily dashboard, Multica
+   may rate-limit enrollment. Wait a minute and try again.
+2. Select **OpenRouter** in the agent form. Supply a unique name, the
+   full model ID from OpenRouter (including any `:free` suffix) and an
+   `sk-or-` key. Choose **Create private agent**.
+3. Open **Daily workspace → Agents**. Multica lists the runtime as Claude
+   because [Claude Code](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
+   runs the agent. All agents created here for OpenRouter share this worker.
+
+Choose a text model that supports tool calls. OpenRouter's
+[`GET /api/v1/models/user`](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails)
+filters the catalog using account preferences, privacy settings and guardrails.
+The portal accepts a model ID directly. Listing a model doesn't guarantee
+that it can handle Claude Code's tools, context size or request format.
+
+The agent gets `ANTHROPIC_BASE_URL=https://openrouter.ai/api`,
+`ANTHROPIC_AUTH_TOKEN` containing the OpenRouter key and an empty
+`ANTHROPIC_API_KEY`. To rotate either provider's key, edit the matching
+variable in **Agents → select the agent → Settings → Environment**.
+
+**Before upgrading Multica**, finish runs and choose **Stop worker**.
+Start it again afterward. Enrollment uses a separate 90-day daily
+personal access token named `VM OpenRouter daemon`. Stop and start the
+worker to renew an expired login. The token carries daily account permissions.
+The container separates files and processes, but shares the daily workspace,
+project folders and network. Treat workers with access to that account as
+trusted. See [removal](#stop-update-or-remove) for permanent cleanup. Use
+`openrouter` as the worker name. The portal won't adopt an existing manual
+worker of that name.
+
+## Create and enroll from PowerShell
 
 From PowerShell in this checkout:
 

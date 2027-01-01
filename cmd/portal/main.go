@@ -47,12 +47,13 @@ type job struct {
 	Progress string `json:"progress,omitempty"`
 }
 type portal struct {
-	access managementAccess
-	login  *providerLogin
-	cfg    config
-	key    string
-	mu     sync.Mutex
-	last   job
+	provisioning bool
+	access       managementAccess
+	login        *providerLogin
+	cfg          config
+	key          string
+	mu           sync.Mutex
+	last         job
 }
 
 func (p *portal) authority(h string) string {
@@ -252,12 +253,16 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			}
 			p.mu.Unlock()
 			w.WriteHeader(204)
-		case r.Method == "POST" && r.URL.Path == "/api/provider":
+		case r.Method == "POST" && (r.URL.Path == "/api/provider" || r.URL.Path == "/api/agent"):
 			if !unlocked {
 				http.Error(w, "Unlock management first.", 401)
 				return
 			}
-			p.loginRequest(w, r)
+			if r.URL.Path == "/api/agent" {
+				p.agentRequest(w, r)
+			} else {
+				p.loginRequest(w, r)
+			}
 		case r.Method == "GET" && r.URL.Path == "/api/job":
 			p.mu.Lock()
 			j := p.last
@@ -286,7 +291,7 @@ func (p *portal) routes(home, daily, admin string, local bool) http.Handler {
 			}
 			useTask := sensitive && unlocked && body.Action != "install"
 			p.mu.Lock()
-			if p.last.Running || (sensitive && p.login != nil && p.login.State != "failed" && p.login.State != "complete") {
+			if p.last.Running || (sensitive && (p.provisioning || p.loginActive())) {
 				p.mu.Unlock()
 				http.Error(w, "An operation is running.", 409)
 				return

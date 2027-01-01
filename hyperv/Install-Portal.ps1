@@ -112,8 +112,11 @@ if ($Https -and (Get-Content "$root/host-status.json" -Raw | ConvertFrom-Json).v
         '-o','StrictHostKeyChecking=yes','-o',"HostKeyAlias=$Name",'-o',"UserKnownHostsFile=$profileDir/known_hosts",
         '-i',"$profileDir/keys/operator","multicaops@$($state.address)")
     try {
-        Get-Content -Raw "$PSScriptRoot/portal-login.py" | ssh @sshOptions 'sudo -n tee /opt/multica-local/hyperv/portal-login.py >/dev/null'
-    } catch {Write-Warning 'Could not sync the provider sign-in helper. Rerun Install-Portal.ps1 once Ubuntu is ready.'}
+        foreach ($helper in 'portal-login.py','portal-agent.py','extra-worker.sh','extra-worker.compose.yaml') {
+            $bytes=[IO.File]::ReadAllBytes("$PSScriptRoot/$helper")
+            [Convert]::ToBase64String($bytes) | ssh @sshOptions "base64 -di | sudo -n tee /opt/multica-local/hyperv/$helper >/dev/null"
+        }
+    } catch {Write-Warning 'Could not sync the portal helpers. Rerun Install-Portal.ps1 once Ubuntu is ready.'}
 }
 $task="$Name management portal"
 if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {

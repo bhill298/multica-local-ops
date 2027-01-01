@@ -10,6 +10,21 @@ The [November 20 blank-disk test](../hyperv/README.md#blank-disk-test-november-2
 covers a fresh Hyper-V install, both dashboard logins, jobs before and after
 a checkpoint restore, network and file boundaries, and cleanup.
 
+## Browser provisioning for API agents
+
+On Multica v0.17.0, a phone-width Chrome session used a temporary HTTPS
+portal, the VM's SSH connection and a disposable daily database. The test
+unlocked management, created a Claude Platform agent, retried a rate-limited
+OpenRouter enrollment, created an OpenRouter agent and stopped its worker.
+Both agents were private. Separate checks verified their runtime IDs,
+synthetic credentials and model IDs, duplicate rejection and runtime
+identity after a restart. The test stacks and volumes were removed.
+
+In a disconnected container, Claude Code sent the expected headers and
+model IDs to a local fixture, including a non-Anthropic ID ending in
+`:free`. Live OpenRouter checks only listed models. They didn't verify
+inference, billing or tool execution. See [browser setup](extra-workers.md#add-an-api-agent-from-the-browser).
+
 ## Local source checks
 
 ```powershell

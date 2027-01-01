@@ -24,6 +24,9 @@ if (location.pathname === "/manage") {
     el("unlock").hidden = unlocked || !secure;
     el("lock").hidden = !unlocked;
     el("providers").hidden = !unlocked;
+    el("agents").hidden = !unlocked;
+    el("agents").querySelectorAll("button,input,select").forEach(b => b.disabled = busy || signingIn);
+    el("providerButtons").querySelectorAll("button").forEach(b => b.disabled = busy);
     for (const b of protectedButtons) {
       const readOnly = ["status","check"].includes(b.dataset.action);
       b.disabled = busy || (!readOnly && (signingIn || (remote && !unlocked)));
@@ -47,6 +50,9 @@ if (location.pathname === "/manage") {
     clearTimeout(expiry);
     post("/api/lock", {}).catch(() => {});
     delete headers["X-Management-Session"];
+    el("agentForm").reset();
+    agentProviderChanged();
+    el("agentStatus").textContent = el("workerStatus").textContent = "";
     endLogin("");
     el("notice").textContent = "Management locked.";
   }
@@ -119,9 +125,50 @@ if (location.pathname === "/manage") {
     el("code").value = "";
   };
   el("cancelLogin").onclick = () => provider("cancel");
-  el("notice").textContent = !secure ? "Provider sign-in and remote power controls require HTTPS." :
-    remote ? "Unlock to manage VM power, provider logins and updates. Installing an update requires approval at the Windows PC." :
-    "Unlock for provider sign-in and VM power without a Windows approval prompt.";
+  function agentProviderChanged() {
+    const router = el("agentProvider").value === "openrouter";
+    el("agentModel").value = el("agentKey").value = "";
+    el("agentKey").placeholder = router ? "sk-or-…" : "sk-ant-…";
+    el("agentModel").placeholder = router ? "provider/model" : "claude-haiku-4-5";
+    el("agentHelp").textContent = router ?
+      "Use a text model with tool calling. Start the separate OpenRouter worker below first. Its agents share one container and use Claude Code." :
+      "Uses the existing Claude container with a separate configuration. Runs spend Claude Platform credits.";
+    el("agentStatus").textContent = "";
+  }
+  el("agentProvider").onchange = agentProviderChanged;
+  async function manageAgent(operation) {
+    if (busy || signingIn) return;
+    const create = operation === "create";
+    const status = el(create ? "agentStatus" : "workerStatus");
+    const body = {action:operation,provider:"openrouter"};
+    if (create) {
+      body.provider = el("agentProvider").value;
+      body.name = el("agentName").value.trim();
+      body.model = el("agentModel").value.trim();
+      body.key = el("agentKey").value.trim();
+      el("agentKey").value = "";
+    }
+    busy = true;
+    refreshControls();
+    status.textContent = create ? "Creating agent…" : operation === "start" ? "Starting OpenRouter…" : "Stopping OpenRouter…";
+    try {
+      await post("/api/agent", body);
+      if (el("agents").hidden) return;
+      status.textContent = create ? "Created " + body.name + ". Open Daily workspace → Agents to configure it." :
+        operation === "start" ? "OpenRouter is online. You can now create agents above." : "OpenRouter stopped.";
+      if (create) el("agentName").value = "";
+    } catch (err) {
+      if (!el("agents").hidden) status.textContent = err.message;
+      return;
+    } finally { busy = false; refreshControls(); }
+    action("status");
+  }
+  el("agentForm").onsubmit = e => { e.preventDefault(); manageAgent("create"); };
+  el("startRouter").onclick = () => manageAgent("start");
+  el("stopRouter").onclick = () => manageAgent("stop");
+  el("notice").textContent = !secure ? "Sign-in, API keys and remote power controls require HTTPS." :
+    remote ? "Unlock to manage VM power, providers, agents and updates. Installing an update requires approval at the Windows PC." :
+    "Unlock to manage provider sign-in, API agents and VM power.";
   refreshControls();
   function table(title, columns, rows) {
     const h = document.createElement("h2");
@@ -213,5 +260,7 @@ if (location.pathname === "/manage") {
     action(a);
   });
   action("status");
-  setInterval(() => { if (!document.hidden && !el("controls").hidden) action("status"); }, 60000);
+  setInterval(() => {
+    if (!document.hidden && !el("controls").hidden && !el("agents").contains(document.activeElement)) action("status");
+  }, 60000);
 }

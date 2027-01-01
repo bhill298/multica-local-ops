@@ -5,6 +5,11 @@ From the Windows landing page, choose **Manage installation**, then
 opens directly. If you enabled a management key, pair that browser once.
 [Portal access settings](../hyperv/README.md#windows-management)
 
+If you started the [OpenRouter worker](extra-workers.md#openrouter),
+unlock the management page and choose **Stop worker** before installing
+an update. Choose **Create or start worker** afterward to bring it back
+on the new image with its existing home and agents.
+
 The portal checks both queues and stops the admin plane (the admin containers and VM Admin daemon). It restarts them after a successful update. Use PowerShell to select a specific release, restore a checkpoint or clean up backups.
 
 From the repo root, run `./update-vm.ps1` to see the installed commit and the

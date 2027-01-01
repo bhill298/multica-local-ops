@@ -38,6 +38,8 @@ func TestRemoteManagement(t *testing.T) {
 		post("/api/action", `{"action":"`+name+`"}`, "", 401)
 	}
 	post("/api/provider", `{"action":"poll"}`, "invalid", 401)
+	const agent = `{"action":"create","provider":"anthropic","key":"synthetic-key"}`
+	post("/api/agent", agent, "", 401)
 	salt := make([]byte, 32)
 	hash, err := pbkdf2.Key(sha256.New, "test only 123456", salt, 600000, 32)
 	if err != nil {
@@ -56,11 +58,23 @@ func TestRemoteManagement(t *testing.T) {
 		return s.Session
 	}
 	token := unlock()
+	post("/api/agent", `{"action":"start","provider":"admin"}`, token, 400)
+	post("/api/agent", `{"action":"remove","provider":"openrouter"}`, token, 400)
+	p.provisioning = true
+	post("/api/provider", `{"action":"start","provider":"claude"}`, token, 409)
+	post("/api/action", `{"action":"restart"}`, token, 409)
+	post("/api/agent", agent, token, 409)
+	p.provisioning = false
+	t.Setenv("ProgramFiles", t.TempDir())
+	if strings.Contains(post("/api/agent", agent, token, 502), "synthetic-key") || p.provisioning || p.last != (job{}) {
+		t.Fatal("failed creation must release lock and keep secrets out of jobs and errors")
+	}
 	post("/api/provider", `{"action":"start","provider":"other"}`, token, 400)
 	post("/api/lock", "{}", token, 204)
 	post("/api/provider", `{"action":"poll"}`, token, 401)
 	token = unlock()
 	p.access.expires = time.Now().Add(-time.Minute)
+	post("/api/agent", agent, token, 401)
 	post("/api/provider", `{"action":"poll"}`, token, 401)
 	token = unlock()
 	if err := os.Remove(p.access.path); err != nil {
