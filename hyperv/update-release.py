@@ -39,11 +39,65 @@ def current():
     return {"commit": cfg["upstream_commit"], **{k: cfg["images"][k] for k in ("backend", "frontend")}}
 
 
+def running_extras():
+    rows = output("docker", "ps", "--filter", "label=local.multica.extra-worker", "--format", "{{.Names}}")
+    names = []
+    for container in rows.splitlines():
+        match = re.fullmatch(r"multica-extra-([a-z][a-z0-9-]{0,39})-worker-1", container)
+        if not match or not (STATE / "extra-workers" / (match[1] + ".env")).is_file():
+            raise RuntimeError(f"Unrecognized extra container {container}. Close worker shells and stop it manually.")
+        names.append(match[1])
+    return names
+
+
+def extra_identity(name, require_idle=True):
+    cli = ["docker", "exec", f"multica-extra-{name}-worker-1", "multica"]
+    status = json.loads(output(*cli, "daemon", "status", "--output", "json"))
+    if require_idle and status["active_task_count"] != 0:
+        raise RuntimeError(f"Extra worker {name} has active tasks. Let them finish before updating.")
+    daemon = status["daemon_id"]
+    ids = sorted(r["id"] for r in json.loads(output(*cli, "runtime", "list", "--output", "json"))
+                 if r["daemon_id"] == daemon and r["status"] == "online")
+    if not daemon or not ids:
+        raise RuntimeError(f"Extra worker {name} has no online runtime. Check its login or stop it manually.")
+    return ids
+
+
+def extra_action(name, action):
+    subprocess.run(["bash", str(ROOT / "hyperv/extra-worker.sh"), action, name], check=True, timeout=90)
+
+
+def restart_extras(extras, recovering=False):
+    failures = []
+    for name, expected in extras.items():
+        try:
+            # On a pre-migration rollback the old backend may still be
+            # starting when the worker checks its workspace login.
+            for attempt in range(6):
+                try:
+                    extra_action(name, "start")
+                    break
+                except subprocess.CalledProcessError:
+                    if not recovering or attempt == 5:
+                        raise
+                    time.sleep(2)
+            for _ in range(30):
+                try:
+                    if set(expected) <= set(extra_identity(name, require_idle=False)):
+                        print(f"Verified extra worker {name}.")
+                        break
+                except (RuntimeError, ValueError, KeyError, subprocess.SubprocessError):
+                    pass  # The foreground daemon is still registering.
+                time.sleep(1)
+            else:
+                failures.append(f"{name} did not reconnect with its original runtime IDs")
+        except (OSError, subprocess.SubprocessError) as error:
+            failures.append(f"{name} failed to start ({error})")
+    if failures:
+        raise RuntimeError("Extra worker recovery failed: " + "; ".join(failures))
+
+
 def idle():
-    extras = output("docker", "ps", "--filter", "label=local.multica.extra-worker", "--format", "{{.Names}}")
-    if extras:
-        raise RuntimeError("Stop extra workers with -Action ExtraWorker -WorkerAction Stop before upgrading: "
-                           + ", ".join(extras.splitlines()))
     if output("docker", "ps", "-q", "--filter", "label=com.docker.compose.project=multica-owner-only"):
         raise RuntimeError("Close the owner-only admin stack with AdminStop first.")
     if subprocess.run(["systemctl", "is-active", "--quiet", "multica-vm-admin.service"]).returncode == 0:
@@ -53,6 +107,7 @@ def idle():
                    "-U", "multica", "-d", "multica", "-Atc", sql)
     if count != "0":
         raise RuntimeError(f"Daily workspace has {count} unfinished jobs. Finish or cancel them before updating.")
+    return {name: extra_identity(name) for name in running_extras()}
 
 
 def candidate(provider, commit):
@@ -78,6 +133,13 @@ def check_daemon_command(provider, image):
         print(f"Warning: {provider} daemon argument check inconclusive: negative control {detail}.", file=sys.stderr)
 
 
+def worker_images():
+    # Also refresh stopped OpenCode workers. There is no default OpenCode daemon.
+    if output("docker", "image", "ls", "-q", "multica-local/opencode:vm"):
+        return (*PROVIDERS, "opencode")
+    return PROVIDERS
+
+
 def stage(target):
     idle()
     for key in ("backend", "frontend"):
@@ -86,9 +148,10 @@ def stage(target):
     if " AS compiler" not in build or "go build" not in build:
         raise RuntimeError("Unsupported compiler stage in installed provider.Dockerfile.")
     with tempfile.TemporaryDirectory() as context:
-        for provider in PROVIDERS:
+        for provider in worker_images():
             # Preserve the installed provider CLI and toolbox. Change only Multica.
-            source = output("docker", "inspect", "-f", "{{.Image}}", f"multica-vm-{provider}-1")
+            source = ("multica-local/opencode:vm" if provider == "opencode" else
+                      output("docker", "inspect", "-f", "{{.Image}}", f"multica-vm-{provider}-1"))
             base = f"multica-local/{provider}:update-base"
             subprocess.run(["docker", "tag", source, base], check=True)
             dockerfile = build + f"\nFROM {base}\nCOPY --from=compiler /multica /usr/local/bin/multica\n"
@@ -111,16 +174,26 @@ def stage(target):
 
 
 def activate(target, backup):
-    idle()
+    extras = idle()
     pending = STATE / "update-pending.json"
-    save(pending, {"backup": backup, "target": target})
+    save(pending, {"backup": backup, "target": target, "extras": extras})
     # Stop intake before the final idle check. If a task raced the first check,
     # resume the original containers without updating the database.
-    subprocess.run([*COMPOSE, "stop", "frontend", "backend"], check=True)
+    stopped = {}
+    closing = False
     try:
-        idle()
+        for name, ids in extras.items():
+            print(f"Stopping extra worker {name}.")
+            stopped[name] = ids
+            extra_action(name, "stop")
+        closing = True
+        subprocess.run([*COMPOSE, "stop", "frontend", "backend"], check=True)
+        if idle():
+            raise RuntimeError("An extra worker started during the update. Retry when idle.")
     except BaseException:
-        subprocess.run([*COMPOSE, "start", "backend", "frontend"], check=True)
+        if closing:
+            subprocess.run([*COMPOSE, "start", "backend", "frontend"], check=True)
+        restart_extras(stopped, recovering=True)
         pending.unlink()
         raise
     subprocess.run([*COMPOSE, "stop", *PROVIDERS], check=True)
@@ -131,7 +204,7 @@ def activate(target, backup):
     cfg["upstream_commit"] = target["commit"]
     for key in ("backend", "frontend"):
         cfg["images"][key] = compose["services"][key]["image"] = target[key]
-    for provider in PROVIDERS:
+    for provider in worker_images():
         subprocess.run(["docker", "tag", candidate(provider, target["commit"]),
                         f"multica-local/{provider}:vm"], check=True)
     save(cfg_path, cfg)
@@ -160,12 +233,14 @@ def activate(target, backup):
                 probe = f"{provider} workspace CLI access"
                 output(*COMPOSE, "exec", "-T", provider, "multica", "--workspace-id", workspace,
                        "agent", "list", "--output", "json")
-            pending.unlink()
-            return
+            break
         except (OSError, ValueError, TypeError, KeyError, subprocess.CalledProcessError) as error:
             failure = f"{probe}: {error}"
         time.sleep(2)
-    raise RuntimeError(f"Daily verification after activation failed: {failure}. Retained backup: {backup}.")
+    else:
+        raise RuntimeError(f"Daily verification after activation failed: {failure}. Retained backup: {backup}.")
+    restart_extras(extras)
+    pending.unlink()
 
 
 def main(args):
@@ -193,7 +268,7 @@ def main(args):
         print(json.dumps({**pins, **version}))
         return
     if args == ["status"]:
-        print(json.dumps(current()))
+        print(json.dumps({**current(), "extras": running_extras()}))
         return
     if args == ["idle"]:
         idle()

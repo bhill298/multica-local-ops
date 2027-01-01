@@ -5,10 +5,17 @@ From the Windows landing page, choose **Manage installation**, then
 opens directly. If you enabled a management key, pair that browser once.
 [Portal access settings](../hyperv/README.md#windows-management)
 
-If you started the [OpenRouter worker](extra-workers.md#openrouter),
-unlock the management page and choose **Stop worker** before installing
-an update. Choose **Create or start worker** afterward to bring it back
-on the new image with its existing home and agents.
+**Leave managed extra workers running.** When an update is available,
+the plan lists the extra workers it will restart. Finish tasks and close
+one-off worker shells. The updater checks the queue and each running
+worker, takes the backup, then stops those workers. After the daily
+dashboard recovers, it starts them on the updated images and verifies
+their original runtime IDs. Stopped workers stay stopped.
+
+If a task races shutdown, the updater tries to reopen the original services.
+If migration or verification fails, follow the recovery instructions below.
+The backup predates worker shutdown. Unrecognized extra containers and
+workers without an online runtime must be checked or stopped manually.
 
 The portal checks both queues and stops the admin plane (the admin containers and VM Admin daemon). It restarts them after a successful update. Use PowerShell to select a specific release, restore a checkpoint or clean up backups.
 
@@ -17,9 +24,7 @@ latest stable upstream release. This also checks whether GitHub Container
 Registry has published both images. To review an exact release, use
 `./update-vm.ps1 -Version v0.11.1`.
 
-Finish queued or running jobs in both workspaces. If you added any
-[extra workers](extra-workers.md), exit their shells and stop them before
-the upgrade. Start them afterward to pick up the updated base images. Run
+Finish queued or running jobs in both workspaces. For a PowerShell upgrade, run
 `./hyperv/Connect-Guest.ps1 -Action AdminStop` to stop the admin plane. Pick a
 maintenance window when nobody will submit work or edit the project drive.
 Open PowerShell 7 as administrator under the same Windows account you used

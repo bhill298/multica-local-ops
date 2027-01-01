@@ -41,6 +41,7 @@ if ($Action -eq 'check') {
         } else {
             $plan=Get-Plan
             if ($plan.available) { "Available: $($plan.tag). Installed commit: $($plan.current)." } else { "Already up to date ($($plan.tag))." }
+            if ($plan.available -and $plan.extras) { "Extra workers to stop and restart: $($plan.extras -join ', ')." }
         }
     } catch {
         # Send the reason to the browser without PowerShell's source excerpt.

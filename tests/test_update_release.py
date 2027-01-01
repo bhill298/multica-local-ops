@@ -54,14 +54,42 @@ class UpdateTests(unittest.TestCase):
             cmd.assert_not_called()
         self.assertEqual(release.current()["backend"], "old-api")
 
-    def test_named_extra_worker_blocks_before_an_upgrade(self):
+    def test_unmanaged_extra_worker_blocks_before_an_upgrade(self):
         with patch.object(release, "output", return_value="multica-extra-gateway-worker-1") as inspect:
-            with self.assertRaisesRegex(RuntimeError, "WorkerAction Stop.*multica-extra-gateway-worker-1"):
-                release.idle()
+            with self.assertRaisesRegex(RuntimeError, "Unrecognized.*multica-extra-gateway-worker-1"):
+                release.running_extras()
         self.assertIn("label=local.multica.extra-worker", inspect.call_args.args)
 
+    def test_only_running_workers_are_recorded_and_busy_workers_block(self):
+        folder = release.STATE / "extra-workers"
+        folder.mkdir()
+        for name in ("online", "stopped"):
+            (folder / (name + ".env")).touch()
+        with patch.object(release, "output", return_value="multica-extra-online-worker-1"):
+            self.assertEqual(release.running_extras(), ["online"])
+        with patch.object(release, "output", return_value='{"active_task_count":1}'):
+            with self.assertRaisesRegex(RuntimeError, "online has active tasks"):
+                release.extra_identity("online")
+
+    def test_pre_migration_failure_restarts_stopped_workers(self):
+        extras = {"first":["one"], "second":["two"]}
+        with patch.object(release, "idle", return_value=extras), \
+                patch.object(release, "extra_action", side_effect=[None, RuntimeError("busy")]), \
+                patch.object(release, "restart_extras") as restart:
+            with self.assertRaisesRegex(RuntimeError, "busy"):
+                release.activate(self.target, "backup")
+            restart.assert_called_once_with(extras, recovering=True)
+        self.assertEqual(release.current()["backend"], "old-api")
+
+    def test_reconnect_checks_original_ids_and_tries_every_worker(self):
+        with patch.object(release, "extra_action") as action, patch.object(release.time, "sleep"), \
+                patch.object(release, "extra_identity", return_value=["two"]):
+            with self.assertRaisesRegex(RuntimeError, "first did not reconnect"):
+                release.restart_extras({"first":["one"], "second":["two"]})
+            self.assertEqual(action.call_count, 2)
+
     def test_task_racing_shutdown_reopens_old_intake(self):
-        with patch.object(release, "idle", side_effect=[None, RuntimeError("busy")]), patch.object(release.subprocess, "run") as cmd:
+        with patch.object(release, "idle", side_effect=[{}, RuntimeError("busy")]), patch.object(release.subprocess, "run") as cmd:
             with self.assertRaisesRegex(RuntimeError, "busy"):
                 release.activate(self.target, "backup")
             self.assertEqual(cmd.call_args.args[0][-3:], ["start","backend","frontend"])
@@ -71,7 +99,7 @@ class UpdateTests(unittest.TestCase):
         def fail_up(args, **kwargs):
             if "up" in args:
                 raise RuntimeError("migration failed")
-        with patch.object(release, "idle"), patch.object(release.subprocess,"run",side_effect=fail_up):
+        with patch.object(release, "idle", return_value={}), patch.object(release, "worker_images",return_value=release.PROVIDERS), patch.object(release.subprocess,"run",side_effect=fail_up):
             with self.assertRaisesRegex(RuntimeError, "migration failed"):
                 release.activate(self.target, "test-backup-id")
         with self.assertRaisesRegex(RuntimeError, "test-backup-id"):
@@ -81,9 +109,14 @@ class UpdateTests(unittest.TestCase):
         runtimes = json.dumps([{"provider":p,"status":"online"} for p in ("codex","claude","antigravity")])
         def output(*args):
             return runtimes if "runtime" in args else '[{"id":"agent-id"}]'
-        with patch.object(release, "idle"), patch.object(release.subprocess, "run"), patch.object(release, "output", side_effect=output), patch.object(release.urllib.request, "urlopen") as ui:
+        with patch.object(release, "idle", side_effect=[{"custom-local":["runtime"]}, {}]), \
+                patch.object(release, "extra_action") as worker, patch.object(release, "extra_identity", return_value=["runtime"]), \
+                patch.object(release.subprocess, "run") as cmd, patch.object(release, "output", side_effect=output), \
+                patch.object(release.urllib.request, "urlopen") as ui:
             ui.return_value.__enter__.return_value.status = 200
             release.activate(self.target, "backup")
+            self.assertEqual([c.args for c in worker.call_args_list], [("custom-local", "stop"), ("custom-local", "start")])
+            self.assertTrue(any("multica-local/opencode:vm" in c.args[0] for c in cmd.call_args_list))
         compose = json.loads((release.STATE / "compose.json").read_text())
         self.assertEqual(compose["services"]["backend"]["environment"], {"example":"keep"})
         self.assertEqual(compose["services"]["postgres"]["image"], "keep")
@@ -105,7 +138,7 @@ class UpdateTests(unittest.TestCase):
                                     ("v0.11.1", "bbbbbbb", True)):
             with self.subTest(version=version, commit=commit), patch.object(release, "idle"), \
                     patch.object(release.subprocess, "run"), patch.object(release, "check_daemon_command") as parser, patch.object(release, "output", side_effect=lambda *args:
-                        "image" if "inspect" in args else json.dumps({"version": version, "commit": commit})):
+                        "" if "ls" in args else "image" if "inspect" in args else json.dumps({"version": version, "commit": commit})):
                 if ok:
                     release.stage(self.target)
                     self.assertEqual([call.args[0] for call in parser.call_args_list], list(release.PROVIDERS))

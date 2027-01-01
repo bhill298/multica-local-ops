@@ -96,12 +96,13 @@ if ($Apply -or $Plan -or $PSCmdlet.ParameterSetName -eq 'Plan') {
     $available=$old.commit -ne $next.commit -or $old.backend -ne $next.backend -or $old.frontend -ne $next.frontend
     if ($available) { & "$PSScriptRoot/hyperv/Test-UpstreamSql.ps1" -Commit $next.commit }
     if ($PassThru) {
-        return [pscustomobject]@{tag=$next.tag;current=$old.commit;target=$next.commit;available=$available}
+        return [pscustomobject]@{tag=$next.tag;current=$old.commit;target=$next.commit;available=$available;extras=$old.extras}
     }
     Write-Host "Installed commit: $($old.commit)"
     Write-Host "Target $($next.tag): $($next.commit)"
     Write-Host "Backend: $($next.backend)"
     Write-Host "Frontend: $($next.frontend)"
+    if ($available -and $old.extras) { Write-Host "Extra workers to stop and restart: $($old.extras -join ', ')" }
     if (!$available) {
         Write-Host 'Already pinned to this release.'
         return
@@ -175,7 +176,7 @@ try {
     if ($PreparedBackupId) { $PreparedBackupId.Value=$BackupId }
     Invoke-GuestUpdate (@('activate')+$pins+@("$BackupId"))
     $record.phase='verified'; $record | ConvertTo-Json | Set-Content $receipt
-    Write-Host "Updated to $($next.tag). Dashboard, team and all three runtime registrations passed."
+    Write-Host "Updated to $($next.tag). Verified the dashboard, team, default workers and previously running extra workers."
     Show-Backup
 } catch {
     if ($Apply -and $receipt -and (Test-Path -LiteralPath $receipt)) {
