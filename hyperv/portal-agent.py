@@ -1,4 +1,5 @@
 """Create private daily agents. Accept secrets only on stdin and report status by exit code."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -44,7 +45,7 @@ def environment(provider, name, model, key, harness="claude", endpoint=""):
             return {"ANTHROPIC_BASE_URL": endpoint, "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": ""}
         if harness != "opencode":
             sys.exit(10)
-        # OpenCode 1.x loads this per process. Keep the key in a separate
+        # OpenCode loads this per process. Keep the key in a separate
         # variable so rotating it never requires editing the model definition.
         gateway = {"npm": "@ai-sdk/openai-compatible", "name": "Gateway",
                    "options": {"baseURL": endpoint, "apiKey": "{env:CUSTOM_API_KEY}"},
@@ -87,13 +88,16 @@ def enroll(name, settings):
 
 def ensure_opencode():
     image = "multica-local/opencode:vm"
-    if not run("docker", "image", "ls", "-q", image).strip():
-        try:
-            with tempfile.TemporaryDirectory() as context:
-                run("docker", "build", "-t", image, "-f", "-", context,
-                    data=(HERE / "opencode.Dockerfile").read_text(), timeout=240)
-        except (OSError, subprocess.SubprocessError):
-            sys.exit(20)
+    try:
+        recipe = (HERE / "opencode.Dockerfile").read_text()
+        label = "local.multica.opencode-recipe=" + hashlib.sha256(recipe.encode()).hexdigest()
+        if run("docker", "image", "ls", "-q", "--filter", "label=" + label, image).strip():
+            return
+        with tempfile.TemporaryDirectory() as context:
+            run("docker", "build", "--label", label, "-t", image, "-f", "-", context,
+                data=recipe, timeout=240)
+    except (OSError, subprocess.SubprocessError):
+        sys.exit(20)
 
 
 def worker(action, name="openrouter", harness="claude"):

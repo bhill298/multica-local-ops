@@ -65,7 +65,7 @@ func (p *portal) agentRequest(w http.ResponseWriter, r *http.Request) {
 			17: "Choose Create or start worker first.",
 			18: "Multica rate-limited the daily sign-in. Wait a minute, then start the worker again.",
 			19: "Enter an API base URL without credentials, query or fragment. API keys require HTTPS.",
-			20: "Could not build OpenCode. Check Ubuntu disk space and access to the npm registry, then retry.",
+			20: "Could not build OpenCode. Check Ubuntu disk space and access to GitHub releases, then retry.",
 			21: "Claude Code requires a bearer token. Use OpenCode for a server with unauthenticated Chat Completions.",
 		}
 		if msg := messages[exit.ExitCode()]; msg != "" {

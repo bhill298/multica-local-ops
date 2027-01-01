@@ -35,6 +35,21 @@ the requested model ID and tool definitions without an Authorization header.
 A standalone test checked bearer authentication with a synthetic key.
 Claude Code refused to start without credentials.
 
+For the [OpenCode 2.7.0 upgrade](extra-workers.md#refresh-opencode-on-an-existing-vm),
+the installer built the checksum-verified release image and reused it on a
+second check. A phone-width browser test created a private agent on that
+image, stopped the worker and started it again. A disposable Multica
+v0.17.0 issue used the existing inline
+configuration and a model ID containing both a slash and a colon. The
+loopback fixture requested a file read, verified the returned contents and
+sent a final answer that Multica recorded. The worker retained its runtime
+ID after a stop and start.
+
+Standalone tests checked no-key access, synthetic bearer key rotation and
+session migration. A 1.19.6 conversation retained its ID and earlier message
+when resumed on 2.7.0 and again in a second container with the same home.
+These tests used a mock model endpoint and no custom MCP servers.
+
 The upgrade helper stopped and recreated an actual disposable OpenCode
 worker and verified the original runtime ID. A Compose label change forced
 recreation. Unit tests covered busy workers, interrupted updates and missing

@@ -71,7 +71,8 @@ worker of that name.
 1. Select **Custom endpoint**. Keep **OpenCode** for OpenAI-compatible
    Chat Completions. Choose **Claude Code** for Anthropic Messages.
 2. Enter a worker name such as `local-ai` and choose **Create or start worker**.
-   The first OpenCode build downloads a pinned Linux binary from npm.
+   The first build downloads [OpenCode 2.7.0](https://github.com/anomalyco/opencode/releases/tag/v2.7.0)
+   from GitHub and verifies the archive's SHA-256 checksum.
    Give it a few minutes. If a reverse proxy times out, check the worker
    status and retry with the same name. The [nginx example](examples/multica-https-upstream.conf)
    allows five minutes.
@@ -95,15 +96,30 @@ for another model. For OpenRouter through OpenCode, use the custom base
 `https://openrouter.ai/api/v1` with the OpenRouter model ID and key.
 The dedicated OpenRouter option uses Claude Code.
 
-The installer pins OpenCode 1.19.6. Multica v0.17.0 can overwrite the inline
-config when adding MCP servers. Avoid configuring MCP on these agents.
-Recheck the config mechanism before switching to OpenCode 2.x.
+OpenCode 2.7.0 accepts the same inline configuration as 1.19.6. Keep your
+existing agents, model IDs and keys. The [compatibility tests](testing-guide.md#custom-endpoints-and-extra-worker-upgrades)
+covered tool calls and session migration. They didn't cover custom MCP
+servers. Test those separately before relying on them.
 
 Each name maps to one container and harness. Reuse the name and harness to
 stop or restart it. For PowerShell removal use `custom-local-ai` as the
 worker name. The dashboard machine name is `extra-custom-local-ai`.
 As with OpenRouter, the container has daily account access. Use different
 names for separate homes and keep shared projects free of secrets.
+
+### Refresh OpenCode on an existing VM
+
+With Ubuntu running, run `./hyperv/Install-Portal.ps1` from the updated
+checkout on Windows. This refreshes the portal and its guest helpers.
+Finish active tasks, then use **Stop worker** and **Create or start worker**
+for each OpenCode worker. Keep the same name and harness so Docker reuses
+its home. The first start rebuilds an outdated image. Subsequent starts
+reuse the image until the [Dockerfile](../hyperv/opencode.Dockerfile)
+changes. A Multica release update alone keeps the installed OpenCode version.
+
+To verify the version, open the worker shell and run `opencode --version`.
+For a worker named `local-ai`, open its shell from Windows with
+`./hyperv/Connect-Guest.ps1 -Action ExtraWorker -WorkerName custom-local-ai -WorkerAction Shell`.
 
 ### Allow a LAN endpoint
 

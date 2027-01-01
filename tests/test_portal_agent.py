@@ -84,6 +84,36 @@ class AgentTests(unittest.TestCase):
             portal.worker("start")
             self.assertEqual(enroll.call_count, 2)
 
+    def test_opencode_rebuilds_only_for_missing_or_changed_recipe(self):
+        folder = self.settings.parent
+        recipe = folder / "opencode.Dockerfile"
+        recipe.write_text("FROM example:1\n")
+        images = set()
+
+        def docker(*args, **kwargs):
+            if args[1] == "image":
+                label = args[args.index("--filter") + 1].removeprefix("label=")
+                return "image-id" if label in images else ""
+            self.assertEqual(args[1], "build")
+            self.assertEqual(kwargs["data"], recipe.read_text())
+            images.add(args[args.index("--label") + 1])
+
+        with patch.object(portal, "HERE", folder), patch.object(portal, "run", side_effect=docker) as run:
+            portal.ensure_opencode()
+            portal.ensure_opencode()
+            recipe.write_text("FROM example:2\n")
+            portal.ensure_opencode()
+            self.assertEqual(len(images), 2)
+            self.assertEqual(sum(call.args[1] == "build" for call in run.call_args_list), 2)
+
+    def test_opencode_build_failure_does_not_enroll(self):
+        with patch.object(portal, "run", side_effect=["", "", subprocess.CalledProcessError(1, "build")]), \
+                patch.object(portal, "enroll") as enroll:
+            with self.assertRaises(SystemExit) as error:
+                portal.worker("start", "custom-test", "opencode")
+            self.assertEqual(error.exception.code, 20)
+            enroll.assert_not_called()
+
     def test_custom_worker_identity_and_optional_key(self):
         req = dict(Provider="custom", Worker="local-ai", Harness="opencode")
         with patch.object(portal, "run", return_value=""), patch.object(portal, "ensure_opencode"), \
