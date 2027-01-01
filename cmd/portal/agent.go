@@ -13,10 +13,16 @@ import (
 // Keep credentials and command output out of the shared job history. Only
 // the fixed helper's exit status crosses back into the browser.
 func (p *portal) agentRequest(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Action, Provider, Name, Model, Key string }
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body) != nil ||
-		!((body.Action == "create" && (body.Provider == "anthropic" || body.Provider == "openrouter")) ||
-			((body.Action == "start" || body.Action == "stop") && body.Provider == "openrouter" && body.Key == "")) {
+	var body struct{ Action, Provider, Name, Model, Key, Worker, Harness, Endpoint string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil {
+		http.Error(w, "Invalid worker request.", 400)
+		return
+	}
+	extra := body.Provider == "openrouter" || (body.Provider == "custom" &&
+		(body.Harness == "opencode" || body.Harness == "claude") && body.Worker != "")
+	create := body.Action == "create" && (body.Provider == "anthropic" || extra)
+	control := (body.Action == "start" || body.Action == "stop") && extra && body.Key == ""
+	if !create && !control {
 		http.Error(w, "Invalid worker request.", 400)
 		return
 	}
@@ -34,7 +40,7 @@ func (p *portal) agentRequest(w http.ResponseWriter, r *http.Request) {
 		p.mu.Unlock()
 	}()
 
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 	cmd, err := p.guestSSH(ctx, nil, "sudo -n python3 -B /opt/multica-local/hyperv/portal-agent.py")
 	if err == nil {
@@ -49,15 +55,18 @@ func (p *portal) agentRequest(w http.ResponseWriter, r *http.Request) {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		messages := map[int]string{
-			10: "Check the agent name, model ID and provider key prefix.",
+			10: "Check the worker name, agent name, model ID and API key.",
 			11: "An agent already has this name. Check the daily workspace.",
-			12: "An existing manual worker uses the OpenRouter name. Check its configuration from Windows.",
+			12: "That worker uses another harness or was created manually. Choose its original harness or another name.",
 			13: "Worker enrollment failed. Check the daily dashboard login and Multica token settings.",
 			14: "The selected worker is offline. Check installation status and retry.",
 			15: "Multica could not create the agent. Check the daily workspace and model ID before retrying.",
-			16: "Could not stop OpenRouter. Finish active runs and check the worker status.",
-			17: "OpenRouter is not provisioned. Choose Create or start worker first.",
+			16: "Could not stop the worker. Finish active runs and check its status.",
+			17: "Choose Create or start worker first.",
 			18: "Multica rate-limited the daily sign-in. Wait a minute, then start the worker again.",
+			19: "Enter an API base URL without credentials, query or fragment. API keys require HTTPS.",
+			20: "Could not build OpenCode. Check Ubuntu disk space and access to the npm registry, then retry.",
+			21: "Claude Code requires a bearer token. Use OpenCode for a server with unauthenticated Chat Completions.",
 		}
 		if msg := messages[exit.ExitCode()]; msg != "" {
 			http.Error(w, msg, 409)

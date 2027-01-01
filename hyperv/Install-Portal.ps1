@@ -112,7 +112,7 @@ if ($Https -and (Get-Content "$root/host-status.json" -Raw | ConvertFrom-Json).v
         '-o','StrictHostKeyChecking=yes','-o',"HostKeyAlias=$Name",'-o',"UserKnownHostsFile=$profileDir/known_hosts",
         '-i',"$profileDir/keys/operator","multicaops@$($state.address)")
     try {
-        foreach ($helper in 'portal-login.py','portal-agent.py','extra-worker.sh','extra-worker.compose.yaml') {
+        foreach ($helper in 'portal-login.py','portal-agent.py','extra-worker.sh','extra-worker.compose.yaml','opencode.Dockerfile') {
             $bytes=[IO.File]::ReadAllBytes("$PSScriptRoot/$helper")
             [Convert]::ToBase64String($bytes) | ssh @sshOptions "base64 -di | sudo -n tee /opt/multica-local/hyperv/$helper >/dev/null"
         }

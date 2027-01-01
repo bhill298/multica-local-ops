@@ -60,6 +60,9 @@ func TestRemoteManagement(t *testing.T) {
 	token := unlock()
 	post("/api/agent", `{"action":"start","provider":"admin"}`, token, 400)
 	post("/api/agent", `{"action":"remove","provider":"openrouter"}`, token, 400)
+	post("/api/agent", `{"action":"start","provider":"custom","worker":"ai","harness":"shell"}`, token, 400)
+	post("/api/agent", `{"action":"start","provider":"custom","harness":"opencode"}`, token, 400)
+	post("/api/agent", `{"action":"start","provider":"custom","worker":"ai","harness":"opencode","key":"dummy"}`, token, 400)
 	p.provisioning = true
 	post("/api/provider", `{"action":"start","provider":"claude"}`, token, 409)
 	post("/api/action", `{"action":"restart"}`, token, 409)

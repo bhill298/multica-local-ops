@@ -51,6 +51,9 @@ if (location.pathname === "/manage") {
     post("/api/lock", {}).catch(() => {});
     delete headers["X-Management-Session"];
     el("agentForm").reset();
+    el("agentProvider").value = "anthropic";
+    el("agentHarness").value = "opencode";
+    el("agentWorker").value = "";
     agentProviderChanged();
     el("agentStatus").textContent = el("workerStatus").textContent = "";
     endLogin("");
@@ -127,22 +130,46 @@ if (location.pathname === "/manage") {
   el("cancelLogin").onclick = () => provider("cancel");
   function agentProviderChanged() {
     const router = el("agentProvider").value === "openrouter";
+    const custom = el("agentProvider").value === "custom";
+    const opencode = el("agentHarness").value === "opencode";
+    el("workerControls").hidden = !router && !custom;
+    el("agentHarness").parentElement.hidden = el("agentWorker").parentElement.hidden = !custom;
+    el("workerHelp").textContent = router ?
+      "Start the OpenRouter worker first. Its agents share one container and use Claude Code." :
+      "Create a worker or enter an existing name to start or stop it. Each name has its own container. The first OpenCode build may take several minutes. LAN access requires a separate Windows network rule.";
+    el("agentEndpointLabel").hidden = !custom;
+    el("agentEndpoint").required = custom;
+    el("agentEndpoint").value = "";
+    el("agentEndpoint").placeholder = opencode ? "https://server.example/v1" : "https://server.example";
+    el("keyLabel").textContent = custom && opencode ? "API key (optional)" : "API key";
+    el("agentKey").required = !(custom && opencode);
     el("agentModel").value = el("agentKey").value = "";
-    el("agentKey").placeholder = router ? "sk-or-…" : "sk-ant-…";
-    el("agentModel").placeholder = router ? "provider/model" : "claude-haiku-4-5";
+    el("agentKey").placeholder = custom ? (opencode ? "Leave blank for no authentication" : "Bearer token") : router ? "sk-or-…" : "sk-ant-…";
+    el("agentModel").placeholder = custom ? "Exact ID from the server" : router ? "provider/model" : "claude-haiku-4-5";
     el("agentHelp").textContent = router ?
-      "Use a text model with tool calling. Start the separate OpenRouter worker below first. Its agents share one container and use Claude Code." :
+      "Use a text model with tool calling. Include the provider and any :free suffix." :
+      custom ? (opencode ? "Enter the base before /chat/completions. OpenCode configures the model from this ID. Choose a model with streaming and tool support." :
+        "Enter the base before /v1/messages. Claude Code requires a bearer token and HTTPS.") :
       "Uses the existing Claude container with a separate configuration. Runs spend Claude Platform credits.";
-    el("agentStatus").textContent = "";
+    el("workerStatus").textContent = el("agentStatus").textContent = "";
   }
-  el("agentProvider").onchange = agentProviderChanged;
+  el("agentProvider").onchange = el("agentHarness").onchange = agentProviderChanged;
+  el("agentWorker").oninput = () => { el("workerStatus").textContent = el("agentKey").value = ""; };
+  el("agentEndpoint").oninput = () => { el("agentKey").value = ""; };
   async function manageAgent(operation) {
     if (busy || signingIn) return;
     const create = operation === "create";
     const status = el(create ? "agentStatus" : "workerStatus");
-    const body = {action:operation,provider:"openrouter"};
+    const body = {action:operation,provider:el("agentProvider").value};
+    let worker = "OpenRouter";
+    if (body.provider === "custom") {
+      if (!el("agentWorker").reportValidity()) return;
+      body.worker = el("agentWorker").value;
+      body.harness = el("agentHarness").value;
+      worker = "extra-custom-" + body.worker;
+      if (create) body.endpoint = el("agentEndpoint").value.trim();
+    }
     if (create) {
-      body.provider = el("agentProvider").value;
       body.name = el("agentName").value.trim();
       body.model = el("agentModel").value.trim();
       body.key = el("agentKey").value.trim();
@@ -150,12 +177,12 @@ if (location.pathname === "/manage") {
     }
     busy = true;
     refreshControls();
-    status.textContent = create ? "Creating agent…" : operation === "start" ? "Starting OpenRouter…" : "Stopping OpenRouter…";
+    status.textContent = create ? "Creating agent…" : (operation === "start" ? "Starting " : "Stopping ") + worker + "…";
     try {
       await post("/api/agent", body);
       if (el("agents").hidden) return;
       status.textContent = create ? "Created " + body.name + ". Open Daily workspace → Agents to configure it." :
-        operation === "start" ? "OpenRouter is online. You can now create agents above." : "OpenRouter stopped.";
+        worker + (operation === "start" ? " is online. Create an agent below." : " stopped.");
       if (create) el("agentName").value = "";
     } catch (err) {
       if (!el("agents").hidden) status.textContent = err.message;

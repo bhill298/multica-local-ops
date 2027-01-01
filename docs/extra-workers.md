@@ -21,7 +21,7 @@ agent environment variables in plaintext in its database and backups.
 
 ### Claude Platform credits
 
-1. Under **Add a daily agent with an API key**, choose **Claude Platform**.
+1. Under **Add a daily agent**, choose **Claude Platform**.
 2. Enter a unique name, a model ID such as `claude-haiku-4-5` and a Claude
    Console API key starting with `sk-ant-`. Choose **Create private agent**.
 3. Open **Daily workspace → Agents** to edit the instructions or run a task.
@@ -35,11 +35,11 @@ It shares the container's filesystem with subscription agents. The portal's
 
 ### OpenRouter
 
-1. Under **OpenRouter worker**, choose **Create or start worker**. The portal
+1. Select **OpenRouter**, then **Create or start worker**. The portal
    creates a separate container, home and daily Multica daemon named
    `extra-openrouter`. If you just signed in to the daily dashboard, Multica
    may rate-limit enrollment. Wait a minute and try again.
-2. Select **OpenRouter** in the agent form. Supply a unique name, the
+2. Supply a unique name, the
    full model ID from OpenRouter (including any `:free` suffix) and an
    `sk-or-` key. Choose **Create private agent**.
 3. Open **Daily workspace → Agents**. Multica lists the runtime as Claude
@@ -57,8 +57,7 @@ The agent gets `ANTHROPIC_BASE_URL=https://openrouter.ai/api`,
 `ANTHROPIC_API_KEY`. To rotate either provider's key, edit the matching
 variable in **Agents → select the agent → Settings → Environment**.
 
-**Before upgrading Multica**, finish runs and choose **Stop worker**.
-Start it again afterward. Enrollment uses a separate 90-day daily
+Enrollment uses a separate 90-day daily
 personal access token named `VM OpenRouter daemon`. Stop and start the
 worker to renew an expired login. The token carries daily account permissions.
 The container separates files and processes, but shares the daily workspace,
@@ -66,6 +65,86 @@ project folders and network. Treat workers with access to that account as
 trusted. See [removal](#stop-update-or-remove) for permanent cleanup. Use
 `openrouter` as the worker name. The portal won't adopt an existing manual
 worker of that name.
+
+### Custom endpoints
+
+1. Select **Custom endpoint**. Keep **OpenCode** for OpenAI-compatible
+   Chat Completions. Choose **Claude Code** for Anthropic Messages.
+2. Enter a worker name such as `local-ai` and choose **Create or start worker**.
+   The first OpenCode build downloads a pinned Linux binary from npm.
+   Give it a few minutes. If a reverse proxy times out, check the worker
+   status and retry with the same name. The [nginx example](examples/multica-https-upstream.conf)
+   allows five minutes.
+3. Enter the base URL, a unique agent name and the exact model ID from the
+   server. Use a model that streams text and supports tools. OpenCode lets
+   you leave the key blank for an unauthenticated server. Claude Code
+   requires a bearer token. Enter keys only over HTTPS.
+4. Choose **Create private agent**. Creating the agent doesn't contact the
+   model server. Run a small issue from **Daily workspace** to check access.
+
+| Harness | Example base URL | Request path | Key variable |
+| --- | --- | --- | --- |
+| OpenCode | `https://inference.example/v1` | `/v1/chat/completions` | `CUSTOM_API_KEY` |
+| Claude Code | `https://inference.example` | `/v1/messages` | `ANTHROPIC_AUTH_TOKEN` |
+
+The portal generates OpenCode's provider and model definition in
+`OPENCODE_CONFIG_CONTENT`. Enter `vendor/model` in the form. Multica stores
+`gateway/vendor/model` and the server receives `vendor/model`. No catalog
+import or JSON editing is required. Add another agent on the same worker
+for another model. For OpenRouter through OpenCode, use the custom base
+`https://openrouter.ai/api/v1` with the OpenRouter model ID and key.
+The dedicated OpenRouter option uses Claude Code.
+
+The installer pins OpenCode 1.19.6. Multica v0.17.0 can overwrite the inline
+config when adding MCP servers. Avoid configuring MCP on these agents.
+Recheck the config mechanism before switching to OpenCode 2.x.
+
+Each name maps to one container and harness. Reuse the name and harness to
+stop or restart it. For PowerShell removal use `custom-local-ai` as the
+worker name. The dashboard machine name is `extra-custom-local-ai`.
+As with OpenRouter, the container has daily account access. Use different
+names for separate homes and keep shared projects free of secrets.
+
+### Allow a LAN endpoint
+
+By default the VM blocks LAN connections even when DNS works. The portal
+doesn't change Windows network policy. If you need a LAN server, prefer a
+dedicated IP or port. **This exception lets every process in the VM reach
+that IP and port**, including other virtual hosts on a shared reverse proxy.
+It can't restrict access by hostname, URL path or worker. Keep the rest of
+the LAN blocked.
+
+In administrator PowerShell, replace the example IPv4 address and TCP port
+with the server's reserved LAN address and listening port. Use the proxy
+address if the hostname resolves to a proxy. Check that weight 63000 is free.
+
+```powershell
+$nic = Get-VMNetworkAdapter -VMName Multica-Ubuntu
+$ip = '192.0.2.50'
+$port = 443
+if (Get-VMNetworkAdapterExtendedAcl -VMNetworkAdapter $nic | Where-Object Weight -eq 63000) {
+    throw 'Weight 63000 is already in use.'
+}
+Add-VMNetworkAdapterExtendedAcl -VMNetworkAdapter $nic -Direction Outbound `
+    -Action Allow -Protocol TCP -RemoteIPAddress "$ip/32" -RemotePort $port -Weight 63000
+```
+
+The [higher weight](https://learn.microsoft.com/en-us/powershell/module/hyper-v/add-vmnetworkadapterextendedacl)
+takes precedence over the private network denies. Test from the worker
+with `./hyperv/Connect-Guest.ps1 -Action ExtraWorker -WorkerName custom-local-ai -WorkerAction Shell`,
+then `curl -fsS https://inference.example/v1/models`. Use a certificate
+trusted inside Ubuntu. Test the configured hostname so TLS still validates.
+
+The boot task rebuilds the adapter rules when the gateway or blocked
+routes change. Recheck the exception after network changes and reapply it
+if missing. To revoke it, use the same variables and verify the selected rule.
+
+```powershell
+$rule = Get-VMNetworkAdapterExtendedAcl -VMNetworkAdapter $nic |
+    Where-Object Weight -eq 63000
+$rule | Format-List
+$rule | Remove-VMNetworkAdapterExtendedAcl -Confirm
+```
 
 ## Create and enroll from PowerShell
 
@@ -169,9 +248,9 @@ VM administrator code.
 
 **Stop** keeps the home and enrollment. **Start** reuses them and picks up
 the current base image. A running worker restarts with Docker on guest
-boot. A deliberately stopped worker stays stopped. Exit worker shells and
-stop extra workers before a Multica upgrade, then start them afterward.
-The updater names running extra containers if they block an upgrade.
+boot. A deliberately stopped worker stays stopped. Close worker shells
+before upgrading. The [updater](update-multica.md) restarts managed workers
+that were running and verifies their registrations.
 
 ```powershell
 ./hyperv/Connect-Guest.ps1 @worker -WorkerAction Stop

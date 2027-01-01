@@ -25,6 +25,22 @@ model IDs to a local fixture, including a non-Anthropic ID ending in
 `:free`. Live OpenRouter checks only listed models. They didn't verify
 inference, billing or tool execution. See [browser setup](extra-workers.md#add-an-api-agent-from-the-browser).
 
+## Custom endpoints and extra worker upgrades
+
+The phone-width portal test provisioned a named OpenCode worker, created
+a private agent without a key and stopped and restarted its container.
+A separate disposable Multica issue completed through OpenCode 1.19.6
+against a local streaming Chat Completions fixture. The fixture received
+the requested model ID and tool definitions without an Authorization header.
+A standalone test checked bearer authentication with a synthetic key.
+Claude Code refused to start without credentials.
+
+The upgrade helper stopped and recreated an actual disposable OpenCode
+worker and verified the original runtime ID. A Compose label change forced
+recreation. Unit tests covered busy workers, interrupted updates and missing
+registrations. These checks didn't migrate the live database, install a new
+upstream release, change the LAN policy or test a real LAN model.
+
 ## Local source checks
 
 ```powershell

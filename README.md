@@ -84,10 +84,12 @@ before dispatching the first run:
 Use the daily dashboard to check progress or send a correction. Workers can share files through the exchange folder. The admin instance has its own database, queue and credentials.
 
 
-For [Claude Platform or OpenRouter API keys](docs/extra-workers.md#add-an-api-agent-from-the-browser),
+For [Claude Platform, OpenRouter or custom endpoints](docs/extra-workers.md#add-an-api-agent-from-the-browser),
 unlock **Manage installation** over HTTPS. Claude Platform uses the existing
 Claude container. You can create a separate OpenRouter worker there and
-add private agents to the daily workspace. To set a management password
+add private agents to the daily workspace. Custom endpoints default to
+OpenCode in a named container. [LAN servers need a Windows network exception](docs/extra-workers.md#allow-a-lan-endpoint).
+To set a management password
 during setup, use `./install.ps1 -HyperV -Https -SetManagementPassword`.
 
 To add an agent directly in Multica, select its runtime in the dashboard and set its model and

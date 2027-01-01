@@ -7,8 +7,9 @@
 .actions{align-items:center}.actions[hidden]{display:none}input{font:inherit;padding:.65rem;border:1px solid #879a8c;border-radius:.4rem;max-width:100%}
 #access{margin-bottom:1rem}#controls>.actions{padding-bottom:.8rem}#challenge{padding:1rem;background:#e5efe7;overflow-wrap:anywhere}#device{font: bold 1.25rem monospace;user-select:all}
 #details{overflow-x:auto}#details table{min-width:32rem}#summary{position:sticky;top:0;background:#f7f8f4;padding:.5rem 0}
-#agentForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}
-#agentForm :is(input,select){display:block;width:100%;margin-top:.35rem;font:inherit;padding:.65rem;border:1px solid #879a8c;border-radius:.4rem;background:white;color:inherit}
+#agentForm,#workerFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}
+#agents :is(input,select){display:block;width:100%;margin-top:.35rem;font:inherit;padding:.65rem;border:1px solid #879a8c;border-radius:.4rem;background:white;color:inherit}
+#agentEndpointLabel{grid-column:1/-1}#workerFields{margin-bottom:1rem}
 #agentForm button,#agentForm p{grid-column:1/-1;margin:0;justify-self:start}
 #agentForm button{background:#174935;color:white}
 #agentForm button:disabled{opacity:.6}
@@ -36,24 +37,30 @@
 <form class="actions" id="codeForm" method="post" hidden><label for="code">Authorization code</label><input id="code" autocomplete="off" maxlength="2048" required><button>Submit code</button></form>
 <button id="cancelLogin">Cancel sign-in</button></div>
 <p>To change an API key, open the agent in its workspace and choose Settings → Environment. Use Custom Args for provider options.</p></section>
-<section id="agents" hidden><h2>Add a daily agent with an API key</h2>
+<section id="agents" hidden><h2>Add a daily agent</h2>
+<div id="workerFields">
+<label>Provider<select id="agentProvider"><option value="anthropic">Claude Platform</option><option value="openrouter">OpenRouter</option><option value="custom">Custom endpoint</option></select></label>
+<label hidden>Harness<select id="agentHarness"><option value="opencode">OpenCode · Chat Completions</option><option value="claude">Claude Code · Messages</option></select></label>
+<label hidden>Worker name<input id="agentWorker" required pattern="[a-z][a-z0-9\-]{0,32}" title="Start with a lowercase letter. Use up to 33 lowercase letters, digits or hyphens." maxlength="33" autocomplete="off" autocapitalize="off" placeholder="local-ai"></label>
+</div>
+<div id="workerControls" hidden>
+<p id="workerHelp"></p>
+<div class="actions"><button id="startRouter">Create or start worker</button><button id="stopRouter">Stop worker</button></div>
+<p id="workerStatus" role="status"></p>
+</div>
 <form id="agentForm" method="post" autocomplete="off">
-<label>Provider<select id="agentProvider"><option value="anthropic">Claude Platform</option><option value="openrouter">OpenRouter</option></select></label>
+<label id="agentEndpointLabel" hidden>API base URL<input id="agentEndpoint" type="url" maxlength="1024" spellcheck="false" autocapitalize="off" placeholder="https://server.example/v1"></label>
 <label>Agent name<input id="agentName" required maxlength="60" placeholder="Project reviewer"></label>
 <label>Model ID<input id="agentModel" required maxlength="200" spellcheck="false" autocapitalize="off" placeholder="claude-haiku-4-5"></label>
-<label>API key<input id="agentKey" type="password" required autocomplete="off" maxlength="2048" placeholder="sk-ant-…"></label>
+<label><span id="keyLabel">API key</span><input id="agentKey" type="password" required autocomplete="off" maxlength="2048" placeholder="sk-ant-…"></label>
 <p id="agentHelp">Uses the existing Claude container with a separate configuration. Runs spend Claude Platform credits.</p>
 <p>Multica stores the key in plaintext in the daily database. Use a limited key. Creating the agent sends no model request.</p>
 <button>Create private agent</button>
 </form>
 <p id="agentStatus" role="status"></p>
-<h3>OpenRouter worker</h3>
-<p>Start this worker before adding OpenRouter agents. Stop it before a Multica upgrade and start it again afterward. Stopping keeps its home and agents.</p>
-<div class="actions"><button id="startRouter">Create or start worker</button><button id="stopRouter">Stop worker</button></div>
-<p id="workerStatus" role="status"></p>
 </section>
 <section><h2>Upstream updates</h2><div class="actions"><button data-action="check">Check for updates</button><button data-action="install">Install latest stable release</button></div>
 <p><a href="https://github.com/multica-ai/multica/releases/latest" target="_blank" rel="noopener noreferrer">Read the latest release notes on GitHub</a></p>
-<p>Finish jobs in both workspaces before updating. The update creates a VM checkpoint and exports it as a backup before restarting services.</p></section></div>
+<p>Finish jobs in both workspaces before updating. The update saves a VM checkpoint and export, then restarts the workers that were running. Stopped extra workers stay stopped.</p></section></div>
 <pre id="result" aria-live="polite"></pre><div id="details"></div></div>
 </main><script src="/portal.js"></script></body></html>

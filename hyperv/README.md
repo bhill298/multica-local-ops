@@ -221,8 +221,8 @@ and forward the `X-Management-Session` header (nginx does this by default).
   there. For Claude or Agy, paste the returned authorization code into
   the management page. Keep the original tab open until it confirms the
   copy. If a CLI changes its prompt, use the [Windows sign-in commands](#sign-in-or-renew-a-provider-from-windows).
-* **Add a daily agent with an API key** creates a private Claude Platform
-  or OpenRouter agent. The [browser setup guide](../docs/extra-workers.md#add-an-api-agent-from-the-browser)
+* **Add a daily agent** creates a private Claude Platform, OpenRouter or
+  custom endpoint agent. The [browser setup guide](../docs/extra-workers.md#add-an-api-agent-from-the-browser)
   explains how to start the dedicated OpenRouter container and where the keys live.
 * **VM power and boot settings** use five on-demand Windows tasks. Each
   task has a fixed operation and VM ID. Setup grants the installing Windows
